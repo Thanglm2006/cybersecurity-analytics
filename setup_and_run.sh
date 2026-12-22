@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+DW_DSN="${DW_DSN:-postgresql://dw_user:dw_password@localhost:5432/unsw_nb15}"
+DW_API_DW_DSN="${DW_API_DW_DSN:-postgresql://soc_api_ro:soc_api_readonly_change_me@localhost:5432/unsw_nb15}"
+ML_SAMPLE_LIMIT="${ML_SAMPLE_LIMIT:-100000}"
+PG_CONTAINER="${PG_CONTAINER:-unsw-nb15-postgres}"
+LOG_DIR="$ROOT_DIR/logs"
+FORCE_ETL=0
+FORCE_ML=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --force-etl) FORCE_ETL=1 ;;
+    --force-ml) FORCE_ML=1 ;;
+    --full-ml) ML_SAMPLE_LIMIT="" ;;
+    *) echo "Unknown option: $arg (supported: --force-etl, --force-ml, --full-ml)"; exit 1 ;;
+  esac
+done
+
+mkdir -p "$LOG_DIR"
+
+echo "==> [1/7] Checking raw data files..."
+for i in 1 2 3 4; do
+  if [[ ! -f "data/raw/UNSW-NB15_${i}.csv" ]]; then
+    echo "ERROR: Missing data/raw/UNSW-NB15_${i}.csv"
+    exit 1
+  fi
+done
+echo "    OK: Found all 4 raw CSV files."
+
+echo "==> [2/7] Starting PostgreSQL container ($PG_CONTAINER)..."
+if docker ps -a --format '{{.Names}}' | grep -qx "$PG_CONTAINER"; then
+  docker start "$PG_CONTAINER" >/dev/null
+else
+  docker compose -f infra/docker-compose.yml up -d
+fi
+
+for _ in $(seq 1 30); do
+  if docker exec "$PG_CONTAINER" pg_isready -U dw_user -d unsw_nb15 >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+docker exec "$PG_CONTAINER" pg_isready -U dw_user -d unsw_nb15 >/dev/null
+echo "    OK: PostgreSQL is ready."
+
+echo "==> [3/7] Checking Python dependencies..."
+if ! python3 -c "import pandas, numpy, fastapi, uvicorn, pydantic_settings, psycopg, psycopg_pool, sklearn, joblib" >/dev/null 2>&1; then
+  PY_MINOR=$(python3 -c 'import sys; print(sys.version_info.minor)')
+  if [[ "$PY_MINOR" -lt 11 ]]; then
+    echo "    Installing Python 3.10-compatible dependencies..."
+    python3 -m pip install --user \
+      "numpy>=1.26,<2.3" "pandas>=2.2,<3" \
+      "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" \
+      "pydantic>=2.7,<3" "pydantic-settings>=2.3,<3" \
+      "psycopg[binary]>=3.2,<4" "psycopg-pool>=3.2,<4" \
+      "httpx>=0.27,<1" "pytest>=8,<9" "pytest-asyncio>=0.24,<1" \
+      "scikit-learn>=1.5,<1.8" "joblib>=1.4,<2"
+  else
+    echo "    Installing dependencies from requirements.txt and ml/requirements.txt..."
+    python3 -m pip install --user -r requirements.txt -r ml/requirements.txt
+  fi
+else
+  echo "    OK: Python dependencies already installed."
+fi
+
+echo "==> [4/7] Applying DDL & checking warehouse data..."
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/01_ddl.sql >/dev/null
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/02_seed_dimensions.sql >/dev/null
+
+EXISTING_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_connection;" -U dw_user -d unsw_nb15 2>/dev/null || echo "0")
+EXISTING_ROWS="${EXISTING_ROWS//[[:space:]]/}"
+
+if [[ "$FORCE_ETL" -eq 1 || "${EXISTING_ROWS:-0}" -lt 2540047 ]]; then
+  echo "    Running ETL (current rows: ${EXISTING_ROWS:-0}) — this may take a few minutes..."
+  DW_DSN="$DW_DSN" python3 -m etl.run_etl
+  docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/03_load_dw.sql >/dev/null
+else
+  echo "    OK: Warehouse already loaded ($EXISTING_ROWS rows). Skipping ETL (use --force-etl to reload)."
+fi
+
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/04_mart.sql >/dev/null
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/05_readonly_role.sql >/dev/null
+echo "    Running reconciliation check..."
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/06_reconcile.sql
+
+echo "==> [5/7] Training 3-layer ML pipeline & scoring back into dw.fact_detection..."
+if [[ "$FORCE_ML" -eq 1 || ! -f "reports/ml_evaluation.json" || ! -f "models/binary_full.joblib" ]]; then
+  if [[ -n "$ML_SAMPLE_LIMIT" ]]; then
+    echo "    Training on sample limit: $ML_SAMPLE_LIMIT rows (pass --full-ml for all rows)..."
+    DW_DSN="$DW_DSN" ML_SAMPLE_LIMIT="$ML_SAMPLE_LIMIT" python3 -m ml.run_pipeline --variant both --score
+  else
+    echo "    Training on FULL dataset..."
+    DW_DSN="$DW_DSN" python3 -m ml.run_pipeline --variant both --score
+  fi
+else
+  echo "    OK: ML artifacts & report already exist. Skipping training (use --force-ml to retrain)."
+fi
+
+echo "==> [6/7] Installing frontend dependencies..."
+if [[ ! -d "frontend/node_modules" ]]; then
+  (cd frontend && npm install --no-audit --no-fund)
+else
+  echo "    OK: frontend/node_modules already exists."
+fi
+
+echo "==> [7/7] Starting FastAPI backend (:8000) & React dashboard (:5173)..."
+if [[ -f "$ROOT_DIR/stop_all.sh" ]]; then
+  bash "$ROOT_DIR/stop_all.sh" >/dev/null 2>&1 || true
+fi
+
+nohup env DW_API_DW_DSN="$DW_API_DW_DSN" \
+  python3 -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 \
+  > "$LOG_DIR/backend.log" 2>&1 &
+echo $! > "$LOG_DIR/backend.pid"
+
+(
+  cd frontend
+  nohup npm run dev -- --host 0.0.0.0 --port 5173 \
+    > "$LOG_DIR/frontend.log" 2>&1 &
+  echo $! > "$LOG_DIR/frontend.pid"
+)
+
+for _ in $(seq 1 20); do
+  if curl -fsS http://localhost:8000/readyz >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+echo ""
+echo "=========================================================="
+echo " ALL SET!"
+echo "   Backend API : http://localhost:8000/docs"
+echo "   Ready check : $(curl -sS http://localhost:8000/readyz || echo 'check logs/backend.log')"
+echo "   Dashboard   : http://localhost:5173"
+echo ""
+echo " Logs:"
+echo "   tail -f logs/backend.log"
+echo "   tail -f logs/frontend.log"
+echo ""
+echo " Stop services:"
+echo "   bash stop_all.sh"
+echo ""
+echo " SSH tunnel from Windows:"
+echo "   ssh -L 5173:localhost:5173 -L 8000:localhost:8000 $USER@<SERVER_IP>"
+echo "=========================================================="

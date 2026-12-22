@@ -34,6 +34,7 @@ htmlcov/
 .tox/
 *.log
 etl_logs/
+logs/
 
 # Frontend dependencies and build artifacts
 frontend/node_modules/
