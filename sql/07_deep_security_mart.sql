@@ -150,12 +150,12 @@ SELECT d.capture_session,
          ELSE 'Ghi nhận, đưa vào danh sách giám sát'
        END AS recommended_action
 FROM dw.fact_security_event e
-JOIN dw.fact_connection c USING (flow_id)
-JOIN dw.dim_date d USING (date_key)
+JOIN dw.fact_connection c ON c.flow_id = e.flow_id
+JOIN dw.dim_date d ON d.date_key = c.date_key
 JOIN dw.dim_host hs ON hs.host_key = e.src_host_key
 JOIN dw.dim_host hd ON hd.host_key = e.dst_host_key
-JOIN dw.dim_attack_category a USING (attack_key)
-JOIN dw.fact_traffic_volume v USING (flow_id)
+JOIN dw.dim_attack_category a ON a.attack_key = e.attack_key
+JOIN dw.fact_traffic_volume v ON v.flow_id = c.flow_id
 GROUP BY d.capture_session, window_5m, hs.ip, hd.ip, a.attack_cat, a.tactic, a.severity;
 
 CREATE INDEX IF NOT EXISTS ix_mv_incidents_severity ON mart.mv_incidents (severity DESC, flow_count DESC);
