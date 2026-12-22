@@ -72,15 +72,20 @@ echo "==> [4/7] Applying DDL & checking warehouse data..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/01_ddl.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/02_seed_dimensions.sql >/dev/null
 
-EXISTING_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_connection;" -U dw_user -d unsw_nb15 2>/dev/null || echo "0")
-EXISTING_ROWS="${EXISTING_ROWS//[[:space:]]/}"
+STG_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM stg.flow_clean;" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
+FC_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_connection;" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
+FTV_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_traffic_volume;" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
+FSE_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_security_event;" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
 
-if [[ "$FORCE_ETL" -eq 1 || "${EXISTING_ROWS:-0}" -lt 2540047 ]]; then
-  echo "    Running ETL (current rows: ${EXISTING_ROWS:-0}) — this may take a few minutes..."
+if [[ "$FORCE_ETL" -eq 1 || "${STG_ROWS:-0}" -lt 2540047 ]]; then
+  echo "    Running ETL (staging rows: ${STG_ROWS:-0}) — this may take a few minutes..."
   DW_DSN="$DW_DSN" python3 -m etl.run_etl
   docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/03_load_dw.sql >/dev/null
+elif [[ "${FC_ROWS:-0}" -lt 2540047 || "${FTV_ROWS:-0}" -lt 2540047 || "${FSE_ROWS:-0}" -lt 321283 ]]; then
+  echo "    Staging complete ($STG_ROWS rows), reloading DW facts (fc=${FC_ROWS:-0}, ftv=${FTV_ROWS:-0}, fse=${FSE_ROWS:-0})..."
+  docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/03_load_dw.sql >/dev/null
 else
-  echo "    OK: Warehouse already loaded ($EXISTING_ROWS rows). Skipping ETL (use --force-etl to reload)."
+  echo "    OK: Warehouse already loaded (fc=$FC_ROWS, ftv=$FTV_ROWS, fse=$FSE_ROWS). Skipping ETL/DW load."
 fi
 
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/04_mart.sql >/dev/null

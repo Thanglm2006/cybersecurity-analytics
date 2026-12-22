@@ -116,11 +116,30 @@ class TimeSplit:
 def load_features_from_postgres(dsn: str, limit: int | None = None) -> pd.DataFrame:
     import psycopg
 
-    sql = "SELECT * FROM mart.v_flow_features WHERE is_duplicate = FALSE ORDER BY start_ts, flow_id"
     if limit is not None:
-        sql += f" LIMIT {int(limit)}"
+        # Spread sample across both capture sessions instead of taking only the earliest rows.
+        sql = """
+            WITH total AS (
+              SELECT greatest(count(*), 1) AS cnt FROM mart.v_flow_features WHERE is_duplicate = FALSE
+            )
+            SELECT f.*
+            FROM mart.v_flow_features f, total t
+            WHERE f.is_duplicate = FALSE
+              AND (abs(hashtext(f.flow_id::text)) % greatest((t.cnt / %s)::int, 1)) = 0
+            ORDER BY f.start_ts, f.flow_id
+            LIMIT %s
+        """
+        params = (int(limit), int(limit))
+    else:
+        sql = "SELECT * FROM mart.v_flow_features WHERE is_duplicate = FALSE ORDER BY start_ts, flow_id"
+        params = ()
+
     with psycopg.connect(dsn) as conn:
-        return pd.read_sql_query(sql, conn)
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            columns = [desc.name for desc in cur.description]
+            rows = cur.fetchall()
+    return pd.DataFrame(rows, columns=columns)
 
 
 def load_features_from_csv(path: Path) -> pd.DataFrame:
