@@ -9,10 +9,13 @@ import {
   MultiStageListSchema,
   NetworkPostureSchema,
   OverviewSchema,
+  PeakHoursSchema,
   PortEvasionSchema,
   ProtocolProfileSchema,
   SocRulesSchema,
   SourcesTargetsSummarySchema,
+  SystemListSchema,
+  SystemTimelineSchema,
   TimelineSchema,
 } from "./schemas.js";
 
@@ -105,4 +108,40 @@ export async function fetchIncidents(filters, { limit = 30, offset = 0 } = {}) {
     params: buildQueryParams(filters, { limit, offset }),
   });
   return IncidentPageSchema.parse(data);
+}
+
+export async function fetchPeakHours(filters) {
+  const { data } = await apiClient.get("/api/v1/security/peak-hours", {
+    params: buildQueryParams({
+      capture_session: filters.capture_session,
+      severity: filters.severity,
+      attack_category: filters.attack_category,
+    }),
+  });
+  return PeakHoursSchema.parse(data);
+}
+
+export async function fetchSystemProfiles(filters, { limit = 30 } = {}) {
+  const { data } = await apiClient.get("/api/v1/security/systems", {
+    params: buildQueryParams(
+      {
+        dst_ip: filters.dst_ip,
+        severity: filters.severity,
+        attack_category: filters.attack_category,
+      },
+      { limit }
+    ),
+  });
+  return SystemListSchema.parse(data);
+}
+
+export async function fetchSystemTimeline(ip, filters) {
+  const { data } = await apiClient.get(`/api/v1/security/systems/${encodeURIComponent(ip)}/timeline`, {
+    params: buildQueryParams({
+      capture_session: filters.capture_session,
+      severity: filters.severity,
+      attack_category: filters.attack_category,
+    }),
+  });
+  return SystemTimelineSchema.parse(data);
 }

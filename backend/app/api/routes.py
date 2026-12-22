@@ -14,11 +14,14 @@ from backend.app.schemas.common import (
     MultiStageAttacker,
     NetworkDirectionItem,
     OverviewResponse,
+    PeakHoursResponse,
     PortEvasionItem,
     ProtocolProfileItem,
     SocRuleSummary,
     SourceTargetItem,
     SourcesTargetsSummary,
+    SystemAttackProfile,
+    SystemTimelineResponse,
     TimelinePoint,
 )
 
@@ -98,3 +101,22 @@ async def security_port_evasion(filters: FilterParams = Depends(validated_filter
 @router.get("/security/incidents", response_model=IncidentPage)
 async def security_incidents(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
     return await repository.incidents(filters)
+
+
+@router.get("/security/peak-hours", response_model=PeakHoursResponse)
+async def security_peak_hours(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.peak_hours(filters)
+
+
+@router.get("/security/systems", response_model=list[SystemAttackProfile])
+async def security_systems(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.system_profiles(filters)
+
+
+@router.get("/security/systems/{ip}/timeline", response_model=SystemTimelineResponse)
+async def security_system_timeline(
+    ip: IPvAnyAddress,
+    filters: FilterParams = Depends(validated_filters),
+    repository: Repository = Depends(get_repository),
+):
+    return await repository.system_timeline(str(ip), filters)

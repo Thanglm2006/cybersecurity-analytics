@@ -257,3 +257,58 @@ export const IncidentPageSchema = z.object({
   limit: z.number(),
   offset: z.number(),
 });
+
+export const PeakHoursSchema = z.object({
+  peak_hour_utc: z.number().nullable().optional(),
+  peak_hour_flows: z.number().default(0),
+  dominant_category: z.string().nullable().optional(),
+  dominant_category_flows: z.number().default(0),
+  items: z.array(
+    z.object({
+      capture_session: z.number(),
+      hour_utc: z.number(),
+      attack_cat: z.string(),
+      severity: z.number(),
+      attack_flows: z.number(),
+      unique_attackers: z.number(),
+      unique_victims: z.number(),
+      total_bytes: z.number(),
+    })
+  ),
+});
+
+export const SystemAttackProfileSchema = z.object({
+  dst_ip: z.string(),
+  dst_is_private: z.boolean(),
+  attack_flows: z.number(),
+  unique_attackers: z.number(),
+  attack_types: z.number(),
+  max_severity: z.number(),
+  total_bytes: z.number(),
+  first_seen: z.string(),
+  last_seen: z.string(),
+  peak_hour_utc: z.number(),
+  peak_hour_flows: z.number(),
+  dominant_attack_cat: z.string(),
+  dominant_cat_flows: z.number(),
+  dominant_service: z.string(),
+});
+
+export const SystemListSchema = z.array(SystemAttackProfileSchema);
+
+export const SystemTimelineSchema = z.object({
+  ip: z.string(),
+  profile: SystemAttackProfileSchema.nullable().optional(),
+  timeline: z.array(
+    z.object({
+      capture_session: z.number(),
+      hour_bucket: z.string(),
+      hour_utc: z.number(),
+      attack_cat: z.string(),
+      severity: z.number(),
+      attack_flows: z.number(),
+      unique_attackers: z.number(),
+      total_bytes: z.number(),
+    })
+  ),
+});

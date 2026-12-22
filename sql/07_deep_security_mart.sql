@@ -2,6 +2,9 @@
 SET max_parallel_workers_per_gather = 0;
 
 DROP MATERIALIZED VIEW IF EXISTS
+  mart.mv_system_hourly_attacks,
+  mart.mv_system_attack_profile,
+  mart.mv_attack_peak_hours,
   mart.mv_incidents,
   mart.mv_service_port_mismatch,
   mart.mv_protocol_profile,
@@ -161,3 +164,114 @@ GROUP BY d.capture_session, window_5m, hs.ip, hd.ip, a.attack_cat, a.tactic, a.s
 CREATE INDEX IF NOT EXISTS ix_mv_incidents_severity ON mart.mv_incidents (severity DESC, flow_count DESC);
 CREATE INDEX IF NOT EXISTS ix_mv_incidents_session ON mart.mv_incidents (capture_session, window_5m DESC);
 CREATE INDEX IF NOT EXISTS ix_mv_multi_stage_risk ON mart.mv_multi_stage_attackers (risk_score DESC);
+
+-- 7. Peak attack timing: Hour of day (UTC 0..23) x Attack Category x Session
+CREATE MATERIALIZED VIEW mart.mv_attack_peak_hours AS
+SELECT d.capture_session,
+       extract(hour FROM c.start_ts AT TIME ZONE 'UTC')::smallint AS hour_utc,
+       a.attack_cat,
+       a.severity,
+       count(*)::int AS attack_flows,
+       count(DISTINCT e.src_host_key)::int AS unique_attackers,
+       count(DISTINCT e.dst_host_key)::int AS unique_victims,
+       coalesce(sum(v.sbytes + v.dbytes), 0)::bigint AS total_bytes
+FROM dw.fact_security_event e
+JOIN dw.fact_connection c ON c.flow_id = e.flow_id
+JOIN dw.dim_date d ON d.date_key = c.date_key
+JOIN dw.dim_attack_category a ON a.attack_key = e.attack_key
+JOIN dw.fact_traffic_volume v ON v.flow_id = c.flow_id
+GROUP BY d.capture_session, hour_utc, a.attack_cat, a.severity;
+
+-- 8. Per-system (destination host) hourly attack timeline by category
+CREATE MATERIALIZED VIEW mart.mv_system_hourly_attacks AS
+SELECT host(hd.ip) AS dst_ip,
+       hd.ip AS dst_inet,
+       d.capture_session,
+       date_trunc('hour', c.start_ts AT TIME ZONE 'UTC') AS hour_bucket,
+       extract(hour FROM c.start_ts AT TIME ZONE 'UTC')::smallint AS hour_utc,
+       a.attack_cat,
+       a.severity,
+       count(*)::int AS attack_flows,
+       count(DISTINCT e.src_host_key)::int AS unique_attackers,
+       coalesce(sum(v.sbytes + v.dbytes), 0)::bigint AS total_bytes
+FROM dw.fact_security_event e
+JOIN dw.fact_connection c ON c.flow_id = e.flow_id
+JOIN dw.dim_date d ON d.date_key = c.date_key
+JOIN dw.dim_host hd ON hd.host_key = e.dst_host_key
+JOIN dw.dim_attack_category a ON a.attack_key = e.attack_key
+JOIN dw.fact_traffic_volume v ON v.flow_id = c.flow_id
+GROUP BY hd.ip, d.capture_session, hour_bucket, hour_utc, a.attack_cat, a.severity;
+
+-- 9. Per-system summary profile: when each system is attacked most & what hits it
+CREATE MATERIALIZED VIEW mart.mv_system_attack_profile AS
+WITH base AS (
+  SELECT hd.ip AS dst_inet,
+         hd.is_private AS dst_is_private,
+         count(*)::int AS attack_flows,
+         count(DISTINCT e.src_host_key)::int AS unique_attackers,
+         count(DISTINCT a.attack_key)::int AS attack_types,
+         max(a.severity)::int AS max_severity,
+         coalesce(sum(v.sbytes + v.dbytes), 0)::bigint AS total_bytes,
+         min(c.start_ts) AS first_seen,
+         max(c.start_ts) AS last_seen
+  FROM dw.fact_security_event e
+  JOIN dw.fact_connection c ON c.flow_id = e.flow_id
+  JOIN dw.dim_host hd ON hd.host_key = e.dst_host_key
+  JOIN dw.dim_attack_category a ON a.attack_key = e.attack_key
+  JOIN dw.fact_traffic_volume v ON v.flow_id = c.flow_id
+  GROUP BY hd.ip, hd.is_private
+),
+peak_hr AS (
+  SELECT DISTINCT ON (dst_inet)
+         dst_inet,
+         hour_utc AS peak_hour_utc,
+         sum(attack_flows)::int AS peak_hour_flows
+  FROM mart.mv_system_hourly_attacks
+  GROUP BY dst_inet, hour_utc
+  ORDER BY dst_inet, sum(attack_flows) DESC, hour_utc ASC
+),
+dom_cat AS (
+  SELECT DISTINCT ON (hd.ip)
+         hd.ip AS dst_inet,
+         a.attack_cat AS dominant_attack_cat,
+         count(*)::int AS dominant_cat_flows
+  FROM dw.fact_security_event e
+  JOIN dw.dim_host hd ON hd.host_key = e.dst_host_key
+  JOIN dw.dim_attack_category a ON a.attack_key = e.attack_key
+  GROUP BY hd.ip, a.attack_cat
+  ORDER BY hd.ip, count(*) DESC, a.attack_cat ASC
+),
+dom_svc AS (
+  SELECT DISTINCT ON (hd.ip)
+         hd.ip AS dst_inet,
+         sv.service AS dominant_service
+  FROM dw.fact_security_event e
+  JOIN dw.fact_connection c ON c.flow_id = e.flow_id
+  JOIN dw.dim_host hd ON hd.host_key = e.dst_host_key
+  JOIN dw.dim_service sv ON sv.service_key = c.service_key
+  GROUP BY hd.ip, sv.service
+  ORDER BY hd.ip, count(*) DESC, sv.service ASC
+)
+SELECT host(b.dst_inet) AS dst_ip,
+       b.dst_inet,
+       b.dst_is_private,
+       b.attack_flows,
+       b.unique_attackers,
+       b.attack_types,
+       b.max_severity,
+       b.total_bytes,
+       b.first_seen,
+       b.last_seen,
+       ph.peak_hour_utc,
+       ph.peak_hour_flows,
+       dc.dominant_attack_cat,
+       dc.dominant_cat_flows,
+       ds.dominant_service
+FROM base b
+JOIN peak_hr ph ON ph.dst_inet = b.dst_inet
+JOIN dom_cat dc ON dc.dst_inet = b.dst_inet
+JOIN dom_svc ds ON ds.dst_inet = b.dst_inet
+ORDER BY b.attack_flows DESC;
+
+CREATE INDEX IF NOT EXISTS ix_mv_sys_hourly_ip ON mart.mv_system_hourly_attacks (dst_inet, capture_session, hour_bucket);
+CREATE INDEX IF NOT EXISTS ix_mv_sys_profile_flows ON mart.mv_system_attack_profile (attack_flows DESC);

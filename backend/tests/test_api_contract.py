@@ -27,6 +27,9 @@ def test_all_read_routes_return_contracts(client):
     assert client.get("/api/v1/security/protocol-profile").json()[0]["proto"] == "tcp"
     assert client.get("/api/v1/security/port-evasion").json()[0]["dst_port"] == 8888
     assert client.get("/api/v1/security/incidents").json()["items"][0]["recommended_action"]
+    assert client.get("/api/v1/security/peak-hours").json()["peak_hour_utc"] == 12
+    assert client.get("/api/v1/security/systems").json()[0]["dominant_attack_cat"] == "Generic"
+    assert client.get("/api/v1/security/systems/10.0.0.2/timeline").json()["timeline"][0]["hour_utc"] == 12
 
 
 def test_invalid_filter_is_rejected(client):

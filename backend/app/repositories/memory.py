@@ -201,3 +201,61 @@ class InMemoryRepository:
             "limit": filters.limit,
             "offset": filters.offset,
         }
+
+    async def peak_hours(self, filters: FilterParams):
+        return {
+            "peak_hour_utc": 12,
+            "peak_hour_flows": 2,
+            "dominant_category": "Generic",
+            "dominant_category_flows": 2,
+            "items": [
+                {
+                    "capture_session": 1,
+                    "hour_utc": 12,
+                    "attack_cat": "Generic",
+                    "severity": 2,
+                    "attack_flows": 2,
+                    "unique_attackers": 1,
+                    "unique_victims": 1,
+                    "total_bytes": 4000,
+                }
+            ],
+        }
+
+    async def system_profiles(self, filters: FilterParams):
+        return [
+            {
+                "dst_ip": "10.0.0.2",
+                "dst_is_private": True,
+                "attack_flows": 2,
+                "unique_attackers": 1,
+                "attack_types": 1,
+                "max_severity": 3,
+                "total_bytes": 4000,
+                "first_seen": "2015-01-22T12:00:00Z",
+                "last_seen": "2015-01-22T12:30:00Z",
+                "peak_hour_utc": 12,
+                "peak_hour_flows": 2,
+                "dominant_attack_cat": "Generic",
+                "dominant_cat_flows": 2,
+                "dominant_service": "http",
+            }
+        ]
+
+    async def system_timeline(self, ip: str, filters: FilterParams):
+        return {
+            "ip": ip,
+            "profile": (await self.system_profiles(filters))[0],
+            "timeline": [
+                {
+                    "capture_session": 1,
+                    "hour_bucket": "2015-01-22T12:00:00Z",
+                    "hour_utc": 12,
+                    "attack_cat": "Generic",
+                    "severity": 2,
+                    "attack_flows": 2,
+                    "unique_attackers": 1,
+                    "total_bytes": 4000,
+                }
+            ],
+        }

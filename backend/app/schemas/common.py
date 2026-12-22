@@ -256,3 +256,56 @@ class IncidentPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class PeakHourItem(BaseModel):
+    capture_session: int
+    hour_utc: int
+    attack_cat: str
+    severity: int
+    attack_flows: int
+    unique_attackers: int
+    unique_victims: int
+    total_bytes: int
+
+
+class PeakHoursResponse(BaseModel):
+    peak_hour_utc: int | None = None
+    peak_hour_flows: int = 0
+    dominant_category: str | None = None
+    dominant_category_flows: int = 0
+    items: list[PeakHourItem]
+
+
+class SystemAttackProfile(BaseModel):
+    dst_ip: str
+    dst_is_private: bool
+    attack_flows: int
+    unique_attackers: int
+    attack_types: int
+    max_severity: int
+    total_bytes: int
+    first_seen: datetime
+    last_seen: datetime
+    peak_hour_utc: int
+    peak_hour_flows: int
+    dominant_attack_cat: str
+    dominant_cat_flows: int
+    dominant_service: str
+
+
+class SystemHourlyItem(BaseModel):
+    capture_session: int
+    hour_bucket: datetime
+    hour_utc: int
+    attack_cat: str
+    severity: int
+    attack_flows: int
+    unique_attackers: int
+    total_bytes: int
+
+
+class SystemTimelineResponse(BaseModel):
+    ip: str
+    profile: SystemAttackProfile | None = None
+    timeline: list[SystemHourlyItem]

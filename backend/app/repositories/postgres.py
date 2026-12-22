@@ -566,3 +566,112 @@ class PostgresRepository:
             "limit": filters.limit,
             "offset": filters.offset,
         }
+
+    async def peak_hours(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("capture_session = %s")
+            params.append(filters.capture_session)
+        if filters.severity is not None:
+            clauses.append("severity = %s")
+            params.append(filters.severity)
+        if filters.attack_category is not None:
+            clauses.append("attack_cat = %s")
+            params.append(filters.attack_category)
+        where = " AND ".join(clauses) or "TRUE"
+        items = await self._fetch(
+            f"""
+            SELECT capture_session, hour_utc, attack_cat, severity,
+                   attack_flows, unique_attackers, unique_victims, total_bytes
+            FROM mart.mv_attack_peak_hours
+            WHERE {where}
+            ORDER BY capture_session, hour_utc, attack_flows DESC
+            """,
+            params,
+        )
+        hour_totals: dict[int, int] = {}
+        cat_totals: dict[str, int] = {}
+        for row in items:
+            hr = int(row["hour_utc"])
+            cat = str(row["attack_cat"])
+            cnt = int(row["attack_flows"])
+            hour_totals[hr] = hour_totals.get(hr, 0) + cnt
+            cat_totals[cat] = cat_totals.get(cat, 0) + cnt
+
+        peak_hr = max(hour_totals.items(), key=lambda kv: kv[1]) if hour_totals else (None, 0)
+        dom_cat = max(cat_totals.items(), key=lambda kv: kv[1]) if cat_totals else (None, 0)
+        return {
+            "peak_hour_utc": peak_hr[0],
+            "peak_hour_flows": peak_hr[1],
+            "dominant_category": dom_cat[0],
+            "dominant_category_flows": dom_cat[1],
+            "items": items,
+        }
+
+    async def system_profiles(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.dst_ip is not None:
+            clauses.append("dst_inet = %s::inet")
+            params.append(str(filters.dst_ip))
+        if filters.severity is not None:
+            clauses.append("max_severity >= %s")
+            params.append(filters.severity)
+        if filters.attack_category is not None:
+            clauses.append("dominant_attack_cat = %s")
+            params.append(filters.attack_category)
+        where = " AND ".join(clauses) or "TRUE"
+        return await self._fetch(
+            f"""
+            SELECT dst_ip, dst_is_private, attack_flows, unique_attackers,
+                   attack_types, max_severity, total_bytes, first_seen, last_seen,
+                   peak_hour_utc, peak_hour_flows, dominant_attack_cat,
+                   dominant_cat_flows, dominant_service
+            FROM mart.mv_system_attack_profile
+            WHERE {where}
+            ORDER BY attack_flows DESC
+            LIMIT %s OFFSET %s
+            """,
+            params + [min(filters.limit, 100), filters.offset],
+        )
+
+    async def system_timeline(self, ip: str, filters: FilterParams):
+        profile_rows = await self._fetch(
+            """
+            SELECT dst_ip, dst_is_private, attack_flows, unique_attackers,
+                   attack_types, max_severity, total_bytes, first_seen, last_seen,
+                   peak_hour_utc, peak_hour_flows, dominant_attack_cat,
+                   dominant_cat_flows, dominant_service
+            FROM mart.mv_system_attack_profile
+            WHERE dst_inet = %s::inet
+            """,
+            [ip],
+        )
+        clauses = ["dst_inet = %s::inet"]
+        params: list[Any] = [ip]
+        if filters.capture_session is not None:
+            clauses.append("capture_session = %s")
+            params.append(filters.capture_session)
+        if filters.attack_category is not None:
+            clauses.append("attack_cat = %s")
+            params.append(filters.attack_category)
+        if filters.severity is not None:
+            clauses.append("severity = %s")
+            params.append(filters.severity)
+        where = " AND ".join(clauses)
+        timeline_rows = await self._fetch(
+            f"""
+            SELECT capture_session, hour_bucket, hour_utc, attack_cat,
+                   severity, attack_flows, unique_attackers, total_bytes
+            FROM mart.mv_system_hourly_attacks
+            WHERE {where}
+            ORDER BY capture_session, hour_bucket, attack_flows DESC
+            """,
+            params,
+        )
+        return {
+            "ip": ip,
+            "profile": profile_rows[0] if profile_rows else None,
+            "timeline": timeline_rows,
+        }
