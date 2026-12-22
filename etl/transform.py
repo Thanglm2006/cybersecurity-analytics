@@ -24,6 +24,18 @@ def parse_port(value: Any) -> int:
     return number if 0 <= number <= 65535 else -1
 
 
+def parse_port_series(series: pd.Series) -> pd.Series:
+    """Vectorized port parser: fast numeric path with hex fallback only where needed."""
+    cleaned = series.astype("string").str.strip()
+    numeric = pd.to_numeric(cleaned, errors="coerce")
+    hex_mask = cleaned.str.lower().str.startswith("0x", na=False)
+    if hex_mask.any():
+        numeric = numeric.copy()
+        numeric.loc[hex_mask] = cleaned.loc[hex_mask].map(parse_port)
+    valid = numeric.notna() & (numeric >= 0) & (numeric <= 65535)
+    return numeric.where(valid, -1).astype("int64")
+
+
 def capture_session(timestamp: pd.Timestamp) -> int:
     if timestamp.month == 1:
         return 1
@@ -50,11 +62,11 @@ def transform_frame(
     duplicate = duplicate_hash.duplicated()
     if seen is not None:
         duplicate = duplicate | duplicate_hash.isin(seen)
-        seen.update(int(value) for value in duplicate_hash.tolist())
+        seen.update(duplicate_hash.to_numpy().tolist())
 
     flags = pd.Series(0, index=df.index, dtype="int64")
     for column in ("sport", "dsport"):
-        df[column] = df[column].map(parse_port).astype("int64")
+        df[column] = parse_port_series(df[column])
         flags = flags + (df[column].eq(-1).astype("int64") * 1)
 
     blank_zero = df[list(ZERO_FILL)].eq("").any(axis=1)
@@ -81,7 +93,7 @@ def transform_frame(
 
     for column in ("stime", "ltime"):
         df[column] = pd.to_datetime(pd.to_numeric(df[column]), unit="s", utc=True)
-    df["capture_session"] = df["stime"].map(capture_session).astype("int16")
+    df["capture_session"] = df["stime"].dt.month.map({1: 1, 2: 2}).fillna(0).astype("int16")
     df["is_duplicate"] = duplicate.astype(bool)
     df["dq_flags"] = flags
     df.insert(0, "flow_id", range(offset + 1, offset + len(df) + 1))
