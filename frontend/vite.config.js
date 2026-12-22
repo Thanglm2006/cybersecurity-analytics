@@ -4,18 +4,18 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5173,
+    port: 5200,
     proxy: {
       "/api": {
-        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8000",
+        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8091",
         changeOrigin: true,
       },
       "/healthz": {
-        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8000",
+        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8091",
         changeOrigin: true,
       },
       "/readyz": {
-        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8000",
+        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8091",
         changeOrigin: true,
       },
     },

@@ -41,9 +41,9 @@ def test_cors_allowlist(client):
     response = client.options(
         "/api/v1/overview",
         headers={
-            "Origin": "http://localhost:5173",
+            "Origin": "http://localhost:5200",
             "Access-Control-Request-Method": "GET",
         },
     )
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5200"

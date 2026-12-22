@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     dw_dsn: str = "postgresql://dw_user:dw_password@localhost:5432/unsw_nb15"
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5200"
     query_timeout_ms: int = 15_000
 
     model_config = SettingsConfigDict(env_prefix="DW_API_", env_file=".env", extra="ignore")

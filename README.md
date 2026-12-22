@@ -48,9 +48,9 @@ Official dataset source: [The UNSW-NB15 Dataset - UNSW Research](https://researc
 4. **Run FastAPI backend** (read-only role `soc_api_ro`):
    ```bash
    DW_API_DW_DSN="postgresql://soc_api_ro:soc_api_readonly_change_me@localhost:5432/unsw_nb15" \
-     python -m uvicorn backend.app.main:app --reload --port 8000
+     python -m uvicorn backend.app.main:app --reload --port 8091
    ```
-   OpenAPI docs: `http://localhost:8000/docs`
+   OpenAPI docs: `http://localhost:8091/docs`
 
 5. **Run React SOC Dashboard**:
    ```bash

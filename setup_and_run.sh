@@ -113,25 +113,25 @@ else
   echo "    OK: frontend/node_modules already exists."
 fi
 
-echo "==> [7/7] Starting FastAPI backend (:8000) & React dashboard (:5173)..."
+echo "==> [7/7] Starting FastAPI backend (:8091) & React dashboard (:5200)..."
 if [[ -f "$ROOT_DIR/stop_all.sh" ]]; then
   bash "$ROOT_DIR/stop_all.sh" >/dev/null 2>&1 || true
 fi
 
 nohup env DW_API_DW_DSN="$DW_API_DW_DSN" \
-  python3 -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 \
+  python3 -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8091 \
   > "$LOG_DIR/backend.log" 2>&1 &
 echo $! > "$LOG_DIR/backend.pid"
 
 (
   cd frontend
-  nohup npm run dev -- --host 0.0.0.0 --port 5173 \
+  nohup npm run dev -- --host 0.0.0.0 --port 5200 \
     > "$LOG_DIR/frontend.log" 2>&1 &
   echo $! > "$LOG_DIR/frontend.pid"
 )
 
 for _ in $(seq 1 20); do
-  if curl -fsS http://localhost:8000/readyz >/dev/null 2>&1; then
+  if curl -fsS http://localhost:8091/readyz >/dev/null 2>&1; then
     break
   fi
   sleep 1
@@ -140,9 +140,9 @@ done
 echo ""
 echo "=========================================================="
 echo " ALL SET!"
-echo "   Backend API : http://localhost:8000/docs"
-echo "   Ready check : $(curl -sS http://localhost:8000/readyz || echo 'check logs/backend.log')"
-echo "   Dashboard   : http://localhost:5173"
+echo "   Backend API : http://localhost:8091/docs"
+echo "   Ready check : $(curl -sS http://localhost:8091/readyz || echo 'check logs/backend.log')"
+echo "   Dashboard   : http://localhost:5200"
 echo ""
 echo " Logs:"
 echo "   tail -f logs/backend.log"
@@ -152,5 +152,5 @@ echo " Stop services:"
 echo "   bash stop_all.sh"
 echo ""
 echo " SSH tunnel from Windows:"
-echo "   ssh -L 5173:localhost:5173 -L 8000:localhost:8000 $USER@<SERVER_IP>"
+echo "   ssh -L 5200:localhost:5200 -L 8091:localhost:8091 $USER@<SERVER_IP>"
 echo "=========================================================="

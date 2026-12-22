@@ -30,7 +30,7 @@ ml:
 	DW_DSN="$(DW_DSN)" python -m ml.run_pipeline --variant both --score
 
 api:
-	DW_API_DW_DSN="$(DW_API_DW_DSN)" python -m uvicorn backend.app.main:app --reload --port 8000
+	DW_API_DW_DSN="$(DW_API_DW_DSN)" python -m uvicorn backend.app.main:app --reload --port 8091
 
 frontend-install:
 	cd frontend && npm install
