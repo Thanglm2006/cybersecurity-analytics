@@ -1,18 +1,18 @@
-# UNSW-NB15 dataset
+# UNSW-NB15 Dataset
 
-Project nay su dung bo du lieu UNSW-NB15 do UNSW Canberra tai Australian Defence Force Academy cong bo. Du lieu duoc tao trong Cyber Range Lab bang IXIA PerfectStorm, ket hop luu luong mang binh thuong voi cac hanh vi tan cong tong hop. Argus, Bro-IDS va cac thuat toan xu ly duoc dung de tao cac dac trung luu luong.
+This project uses the UNSW-NB15 dataset, published by UNSW Canberra at the Australian Defence Force Academy. The data was generated in the Cyber Range Lab using IXIA PerfectStorm, combining normal network traffic with synthesized attack behavior. Argus, Bro-IDS, and additional algorithms were used to produce traffic features.
 
-Nguon chinh thuc va huong dan tai du lieu:
+Official source and download instructions:
 [The UNSW-NB15 Dataset - UNSW Research](https://research.unsw.edu.au/projects/unsw-nb15-dataset)
 
-## Tong quan
+## Overview
 
-- Tong bo du lieu goc co 2,540,044 ban ghi trong bon file CSV.
-- Bo dac trung co 49 truong, duoc mo ta trong `UNSW-NB15_features.csv`.
-- Cac nhan gom luu luong binh thuong va chin nhom tan cong: Fuzzers, Analysis, Backdoors, DoS, Exploits, Generic, Reconnaissance, Shellcode va Worms.
-- Trang UNSW cung cap them bo train 175,341 ban ghi va bo test 82,332 ban ghi.
+- The full dataset contains 2,540,044 records across four CSV files.
+- It has 49 features, described in `UNSW-NB15_features.csv`.
+- Labels cover normal traffic and nine attack categories: Fuzzers, Analysis, Backdoors, DoS, Exploits, Generic, Reconnaissance, Shellcode, and Worms.
+- UNSW also provides a training set with 175,341 records and a test set with 82,332 records.
 
-## Cau truc trong project
+## Project Data Layout
 
 ```text
 data/
@@ -30,19 +30,19 @@ data/
     UNSW_NB15_testing-set.csv
 ```
 
-`data/raw/` la noi dat cac CSV dau vao cho ETL. Cac file CSV trong thu muc nay duoc Git ignore de tranh day cac tep lon len repository. Hai file mo ta nhe duoc luu trong `data/metadata/` va co the commit cung ma nguon.
+`data/raw/` contains the CSV inputs for ETL. CSV files in this directory are ignored by Git to keep large data files out of the repository. The two small metadata files are stored in `data/metadata/` and can be committed with the source code.
 
-Ten file dac trung trong bo du lieu UNSW thuong duoc viet la `UNSW-NB15_features.csv`; file hien co trong project mang ten `NUSW-NB15_features.csv`. Hay giu dung ten file ma ETL dang tham chieu hoac doi ten dong bo trong ma nguon neu can chuan hoa.
+The feature description file is usually named `UNSW-NB15_features.csv`; the copy currently in this project is named `NUSW-NB15_features.csv`. Keep the existing filename if the ETL code refers to it, or update the code when standardizing the name.
 
-## Tai du lieu
+## Downloading the Data
 
-Tai cac CSV tu trang UNSW Research o tren va dat cac file dau vao tai `data/raw/`. Trang UNSW liet ke bo CSV chia thanh bon phan, bang ground truth, danh sach su kien, file mo ta dac trung, va cac bo train/test rieng. Noi dung thu muc `data/raw/` tuy thuoc vao cac tep da tai; khong can tai lai cac file metadata neu da co trong `data/metadata/`.
+Download the CSV files from the UNSW Research page above and place the ETL input files in `data/raw/`. UNSW lists the four-part CSV dataset, a ground-truth table, an event list, a feature description file, and separate training and test sets. The exact contents of `data/raw/` depend on which files you download; you do not need to download the metadata files again if they are already present in `data/metadata/`.
 
-## Trich dan va quyen su dung
+## Citation and Usage
 
-Trang UNSW cho phep su dung bo du lieu cho nghien cuu hoc thuat va yeu cau trich dan cac cong trinh lien quan. Khi su dung, hay kiem tra trang nguon de xem yeu cau hien hanh va trich dan cac bai bao sau:
+UNSW grants use of the dataset for academic research and asks users to cite the related publications. Check the source page for current requirements and cite the following papers when using the dataset:
 
 1. Moustafa, Nour, and Jill Slay. "UNSW-NB15: a comprehensive data set for network intrusion detection systems (UNSW-NB15 network data set)." *Military Communications and Information Systems Conference (MilCIS)*, 2015.
 2. Moustafa, Nour, and Jill Slay. "The evaluation of Network Anomaly Detection Systems: Statistical analysis of the UNSW-NB15 dataset and the comparison with the KDD99 dataset." *Information Security Journal: A Global Perspective*, 2016.
 
-README nay chi ghi nhan nguon du lieu; khong thay the dieu khoan su dung tren trang UNSW.
+This README records the dataset source and does not replace the terms of use on the UNSW website.
