@@ -71,6 +71,7 @@ class PostgresRepository:
                     "SELECT set_config('statement_timeout', %s, true)",
                     (f"{self.settings.query_timeout_ms}ms",),
                 )
+                await cursor.execute("SET LOCAL max_parallel_workers_per_gather = 0")
                 await cursor.execute(query, params or [])
                 return await cursor.fetchall()
 

@@ -116,26 +116,26 @@ class TimeSplit:
 def load_features_from_postgres(dsn: str, limit: int | None = None) -> pd.DataFrame:
     import psycopg
 
-    if limit is not None:
-        # Spread sample across both capture sessions instead of taking only the earliest rows.
-        sql = """
-            WITH total AS (
-              SELECT greatest(count(*), 1) AS cnt FROM mart.v_flow_features WHERE is_duplicate = FALSE
-            )
-            SELECT f.*
-            FROM mart.v_flow_features f, total t
-            WHERE f.is_duplicate = FALSE
-              AND mod(abs(hashtext(f.flow_id::text)::bigint), greatest((t.cnt / %s)::int, 1)) = 0
-            ORDER BY f.start_ts, f.flow_id
-            LIMIT %s
-        """
-        params = (int(limit), int(limit))
-    else:
-        sql = "SELECT * FROM mart.v_flow_features WHERE is_duplicate = FALSE ORDER BY start_ts, flow_id"
-        params = ()
-
     with psycopg.connect(dsn) as conn:
         with conn.cursor() as cur:
+            # Avoid exhausting Docker's default 64MB /dev/shm during parallel joins on 2.5M rows.
+            cur.execute("SET max_parallel_workers_per_gather = 0")
+            if limit is not None:
+                cur.execute("SELECT greatest(count(*), 1) FROM dw.fact_connection WHERE is_duplicate = FALSE")
+                total_rows = int(cur.fetchone()[0])
+                step = max(1, total_rows // int(limit))
+                sql = """
+                    SELECT f.*
+                    FROM mart.v_flow_features f
+                    WHERE f.is_duplicate = FALSE
+                      AND mod(f.flow_id, %s) = 0
+                    ORDER BY f.start_ts, f.flow_id
+                    LIMIT %s
+                """
+                params = (step, int(limit))
+            else:
+                sql = "SELECT * FROM mart.v_flow_features WHERE is_duplicate = FALSE ORDER BY start_ts, flow_id"
+                params = ()
             cur.execute(sql, params)
             columns = [desc.name for desc in cur.description]
             rows = cur.fetchall()
