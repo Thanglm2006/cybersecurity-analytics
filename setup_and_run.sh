@@ -6,6 +6,7 @@ cd "$ROOT_DIR"
 
 DW_DSN="${DW_DSN:-postgresql://dw_user:dw_password@localhost:5432/unsw_nb15}"
 DW_API_DW_DSN="${DW_API_DW_DSN:-postgresql://soc_api_ro:soc_api_readonly_change_me@localhost:5432/unsw_nb15}"
+DW_API_CORS_ORIGINS="${DW_API_CORS_ORIGINS:-http://localhost:5200,https://dw.caelestial.store}"
 ML_SAMPLE_LIMIT="${ML_SAMPLE_LIMIT:-100000}"
 PG_CONTAINER="${PG_CONTAINER:-unsw-nb15-postgres}"
 LOG_DIR="$ROOT_DIR/logs"
@@ -118,7 +119,7 @@ if [[ -f "$ROOT_DIR/stop_all.sh" ]]; then
   bash "$ROOT_DIR/stop_all.sh" >/dev/null 2>&1 || true
 fi
 
-nohup env DW_API_DW_DSN="$DW_API_DW_DSN" \
+nohup env DW_API_DW_DSN="$DW_API_DW_DSN" DW_API_CORS_ORIGINS="$DW_API_CORS_ORIGINS" \
   python3 -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8091 \
   > "$LOG_DIR/backend.log" 2>&1 &
 echo $! > "$LOG_DIR/backend.pid"
@@ -140,9 +141,9 @@ done
 echo ""
 echo "=========================================================="
 echo " ALL SET!"
-echo "   Backend API : http://localhost:8091/docs"
+echo "   Backend API : http://localhost:8091/docs (https://dw-api.caelestial.store/docs)"
 echo "   Ready check : $(curl -sS http://localhost:8091/readyz || echo 'check logs/backend.log')"
-echo "   Dashboard   : http://localhost:5200"
+echo "   Dashboard   : http://localhost:5200 (https://dw.caelestial.store)"
 echo ""
 echo " Logs:"
 echo "   tail -f logs/backend.log"
