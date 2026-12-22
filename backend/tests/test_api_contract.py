@@ -21,6 +21,12 @@ def test_all_read_routes_return_contracts(client):
     perf = client.get("/api/v1/model-performance").json()
     assert perf["metrics"] == []
     assert "offline_evaluation" in perf
+    assert client.get("/api/v1/security/mitre").json()[0]["tactic"] == "Reconnaissance"
+    assert client.get("/api/v1/security/multi-stage").json()[0]["tactic_count"] == 2
+    assert "East-West" in client.get("/api/v1/security/network-posture").json()[0]["direction"] or "Ingress" in client.get("/api/v1/security/network-posture").json()[0]["direction"]
+    assert client.get("/api/v1/security/protocol-profile").json()[0]["proto"] == "tcp"
+    assert client.get("/api/v1/security/port-evasion").json()[0]["dst_port"] == 8888
+    assert client.get("/api/v1/security/incidents").json()["items"][0]["recommended_action"]
 
 
 def test_invalid_filter_is_rejected(client):

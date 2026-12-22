@@ -101,3 +101,103 @@ class InMemoryRepository:
 
     async def model_performance(self, filters: FilterParams):
         return {"metrics": [], "offline_evaluation": None}
+
+    async def mitre_tactics(self, filters: FilterParams):
+        return [
+            {
+                "capture_session": 1,
+                "tactic": "Reconnaissance",
+                "attack_cat": "Reconnaissance",
+                "severity": 1,
+                "attack_flows": 2,
+                "unique_attackers": 1,
+                "unique_victims": 1,
+                "total_bytes": 4200,
+            }
+        ]
+
+    async def multi_stage_attackers(self, filters: FilterParams):
+        return [
+            {
+                "src_ip": "10.0.0.1",
+                "src_is_private": True,
+                "attack_flows": 3,
+                "tactic_count": 2,
+                "category_count": 2,
+                "victim_count": 1,
+                "max_severity": 3,
+                "tactics": ["Initial Access / Execution", "Reconnaissance"],
+                "categories": ["Exploits", "Reconnaissance"],
+                "first_seen": "2015-01-22T12:00:00Z",
+                "last_seen": "2015-01-22T12:05:00Z",
+                "risk_score": 111.6,
+            }
+        ]
+
+    async def network_posture(self, filters: FilterParams):
+        return [
+            {
+                "capture_session": 1,
+                "direction": "Ingress (External -> Internal)",
+                "total_flows": 6,
+                "attack_flows": 2,
+                "critical_flows": 0,
+                "high_flows": 1,
+                "total_sbytes": 5000,
+                "total_dbytes": 3000,
+            }
+        ]
+
+    async def protocol_profile(self, filters: FilterParams):
+        return [
+            {
+                "capture_session": 1,
+                "proto": "tcp",
+                "service": "http",
+                "is_attack": 1,
+                "flow_count": 2,
+                "avg_duration_s": 0.45,
+                "avg_sbytes": 1500.0,
+                "avg_dbytes": 800.0,
+                "avg_packets": 10.0,
+                "avg_loss": 0.5,
+                "avg_byte_ratio": 1.88,
+            }
+        ]
+
+    async def port_evasion(self, filters: FilterParams):
+        return [
+            {
+                "capture_session": 1,
+                "service": "http",
+                "dst_port": 8888,
+                "flow_count": 10,
+                "attack_flows": 8,
+                "attack_rate_pct": 80.0,
+                "max_severity": 3,
+            }
+        ]
+
+    async def incidents(self, filters: FilterParams):
+        return {
+            "items": [
+                {
+                    "capture_session": 1,
+                    "window_5m": "2015-01-22T12:00:00Z",
+                    "src_ip": "10.0.0.1",
+                    "dst_ip": "10.0.0.2",
+                    "attack_cat": "Exploits",
+                    "tactic": "Initial Access / Execution",
+                    "severity": 3,
+                    "flow_count": 2,
+                    "distinct_ports": 1,
+                    "total_bytes": 4200,
+                    "first_seen": "2015-01-22T12:00:00Z",
+                    "last_seen": "2015-01-22T12:03:00Z",
+                    "recommended_action": "Chặn nguồn, kiểm tra bản vá, giới hạn tốc độ",
+                }
+            ],
+            "total": 1,
+            "limit": filters.limit,
+            "offset": filters.offset,
+        }

@@ -172,3 +172,87 @@ class ModelMetric(BaseModel):
 class ModelPerformanceResponse(BaseModel):
     metrics: list[ModelMetric]
     offline_evaluation: dict | None = None
+
+
+class MitreTacticItem(BaseModel):
+    capture_session: int
+    tactic: str
+    attack_cat: str
+    severity: int
+    attack_flows: int
+    unique_attackers: int
+    unique_victims: int
+    total_bytes: int
+
+
+class MultiStageAttacker(BaseModel):
+    src_ip: str
+    src_is_private: bool
+    attack_flows: int
+    tactic_count: int
+    category_count: int
+    victim_count: int
+    max_severity: int
+    tactics: list[str]
+    categories: list[str]
+    first_seen: datetime
+    last_seen: datetime
+    risk_score: float
+
+
+class NetworkDirectionItem(BaseModel):
+    capture_session: int
+    direction: str
+    total_flows: int
+    attack_flows: int
+    critical_flows: int
+    high_flows: int
+    total_sbytes: int
+    total_dbytes: int
+
+
+class ProtocolProfileItem(BaseModel):
+    capture_session: int
+    proto: str
+    service: str
+    is_attack: int
+    flow_count: int
+    avg_duration_s: float
+    avg_sbytes: float
+    avg_dbytes: float
+    avg_packets: float
+    avg_loss: float
+    avg_byte_ratio: float
+
+
+class PortEvasionItem(BaseModel):
+    capture_session: int
+    service: str
+    dst_port: int
+    flow_count: int
+    attack_flows: int
+    attack_rate_pct: float
+    max_severity: int
+
+
+class IncidentItem(BaseModel):
+    capture_session: int
+    window_5m: datetime
+    src_ip: str
+    dst_ip: str
+    attack_cat: str
+    tactic: str | None = None
+    severity: int
+    flow_count: int
+    distinct_ports: int
+    total_bytes: int
+    first_seen: datetime
+    last_seen: datetime
+    recommended_action: str
+
+
+class IncidentPage(BaseModel):
+    items: list[IncidentItem]
+    total: int
+    limit: int
+    offset: int

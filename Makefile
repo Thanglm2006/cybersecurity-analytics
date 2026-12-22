@@ -19,6 +19,7 @@ etl:
 
 mart:
 	psql "$(DW_DSN)" -f sql/04_mart.sql
+	psql "$(DW_DSN)" -f sql/07_deep_security_mart.sql
 
 role:
 	psql "$(DW_DSN)" -f sql/05_readonly_role.sql

@@ -6,6 +6,7 @@ import { DetectionPerformancePage } from "../pages/DetectionPerformancePage.jsx"
 import { InvestigationPage } from "../pages/InvestigationPage.jsx";
 import { OverviewPage } from "../pages/OverviewPage.jsx";
 import { SourcesTargetsPage } from "../pages/SourcesTargetsPage.jsx";
+import { ThreatHuntingPage } from "../pages/ThreatHuntingPage.jsx";
 
 export default function App() {
   const { filters, setFilter, resetFilters, searchString } = useFilters();
@@ -20,6 +21,10 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to={`/overview${searchString}`} replace />} />
         <Route path="/overview" element={<OverviewPage filters={filters} />} />
+        <Route
+          path="/threat-hunting"
+          element={<ThreatHuntingPage filters={filters} searchString={searchString} />}
+        />
         <Route
           path="/sources-targets"
           element={<SourcesTargetsPage filters={filters} searchString={searchString} />}

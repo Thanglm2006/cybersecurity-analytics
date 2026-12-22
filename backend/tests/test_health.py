@@ -17,5 +17,11 @@ def test_openapi_contains_versioned_routes(client):
         "/api/v1/alerts",
         "/api/v1/soc-rules",
         "/api/v1/model-performance",
+        "/api/v1/security/mitre",
+        "/api/v1/security/multi-stage",
+        "/api/v1/security/network-posture",
+        "/api/v1/security/protocol-profile",
+        "/api/v1/security/port-evasion",
+        "/api/v1/security/incidents",
     ):
         assert path in document["paths"]

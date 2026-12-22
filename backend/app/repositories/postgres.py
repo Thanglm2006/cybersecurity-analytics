@@ -420,3 +420,149 @@ class PostgresRepository:
             "metrics": metrics,
             "offline_evaluation": _load_offline_eval(),
         }
+
+    async def mitre_tactics(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("capture_session = %s")
+            params.append(filters.capture_session)
+        if filters.severity is not None:
+            clauses.append("severity = %s")
+            params.append(filters.severity)
+        if filters.attack_category is not None:
+            clauses.append("attack_cat = %s")
+            params.append(filters.attack_category)
+        where = " AND ".join(clauses) or "TRUE"
+        return await self._fetch(
+            f"""
+            SELECT capture_session, tactic, attack_cat, severity,
+                   attack_flows, unique_attackers, unique_victims, total_bytes
+            FROM mart.mv_mitre_tactics
+            WHERE {where}
+            ORDER BY attack_flows DESC
+            """,
+            params,
+        )
+
+    async def multi_stage_attackers(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.src_ip is not None:
+            clauses.append("src_inet = %s::inet")
+            params.append(str(filters.src_ip))
+        if filters.severity is not None:
+            clauses.append("max_severity >= %s")
+            params.append(filters.severity)
+        where = " AND ".join(clauses) or "TRUE"
+        return await self._fetch(
+            f"""
+            SELECT src_ip, src_is_private, attack_flows, tactic_count,
+                   category_count, victim_count, max_severity, tactics,
+                   categories, first_seen, last_seen, risk_score
+            FROM mart.mv_multi_stage_attackers
+            WHERE {where}
+            ORDER BY risk_score DESC
+            LIMIT %s OFFSET %s
+            """,
+            params + [min(filters.limit, 100), filters.offset],
+        )
+
+    async def network_posture(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("capture_session = %s")
+            params.append(filters.capture_session)
+        where = " AND ".join(clauses) or "TRUE"
+        return await self._fetch(
+            f"""
+            SELECT capture_session, direction, total_flows, attack_flows,
+                   critical_flows, high_flows, total_sbytes, total_dbytes
+            FROM mart.mv_network_direction
+            WHERE {where}
+            ORDER BY attack_flows DESC
+            """,
+            params,
+        )
+
+    async def protocol_profile(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("capture_session = %s")
+            params.append(filters.capture_session)
+        where = " AND ".join(clauses) or "TRUE"
+        return await self._fetch(
+            f"""
+            SELECT capture_session, proto, service, is_attack, flow_count,
+                   avg_duration_s, avg_sbytes, avg_dbytes, avg_packets,
+                   avg_loss, avg_byte_ratio
+            FROM mart.mv_protocol_profile
+            WHERE {where}
+            ORDER BY flow_count DESC
+            LIMIT %s
+            """,
+            params + [min(filters.limit, 200)],
+        )
+
+    async def port_evasion(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("capture_session = %s")
+            params.append(filters.capture_session)
+        if filters.severity is not None:
+            clauses.append("max_severity >= %s")
+            params.append(filters.severity)
+        where = " AND ".join(clauses) or "TRUE"
+        return await self._fetch(
+            f"""
+            SELECT capture_session, service, dst_port, flow_count,
+                   attack_flows, attack_rate_pct, max_severity
+            FROM mart.mv_service_port_mismatch
+            WHERE {where}
+            ORDER BY attack_flows DESC, attack_rate_pct DESC
+            LIMIT %s
+            """,
+            params + [min(filters.limit, 100)],
+        )
+
+    async def incidents(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("capture_session = %s")
+            params.append(filters.capture_session)
+        if filters.src_ip is not None:
+            clauses.append("src_inet = %s::inet")
+            params.append(str(filters.src_ip))
+        if filters.dst_ip is not None:
+            clauses.append("dst_inet = %s::inet")
+            params.append(str(filters.dst_ip))
+        if filters.attack_category is not None:
+            clauses.append("attack_cat = %s")
+            params.append(filters.attack_category)
+        if filters.severity is not None:
+            clauses.append("severity = %s")
+            params.append(filters.severity)
+        where = " AND ".join(clauses) or "TRUE"
+        count_rows = await self._fetch(f"SELECT count(*)::int AS total FROM mart.mv_incidents WHERE {where}", params)
+        rows = await self._fetch(
+            f"""
+            SELECT capture_session, window_5m, src_ip, dst_ip, attack_cat, tactic,
+                   severity, flow_count, distinct_ports, total_bytes,
+                   first_seen, last_seen, recommended_action
+            FROM mart.mv_incidents
+            WHERE {where}
+            ORDER BY severity DESC, flow_count DESC, window_5m DESC
+            LIMIT %s OFFSET %s
+            """,
+            params + [filters.limit, filters.offset],
+        )
+        return {
+            "items": rows,
+            "total": count_rows[0]["total"] if count_rows else 0,
+            "limit": filters.limit,
+            "offset": filters.offset,
+        }

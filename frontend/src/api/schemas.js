@@ -163,3 +163,97 @@ export const ModelPerformanceSchema = z.object({
   ),
   offline_evaluation: z.record(z.any()).nullable().optional(),
 });
+
+export const MitreTacticsSchema = z.array(
+  z.object({
+    capture_session: z.number(),
+    tactic: z.string(),
+    attack_cat: z.string(),
+    severity: z.number(),
+    attack_flows: z.number(),
+    unique_attackers: z.number(),
+    unique_victims: z.number(),
+    total_bytes: z.number(),
+  })
+);
+
+export const MultiStageListSchema = z.array(
+  z.object({
+    src_ip: z.string(),
+    src_is_private: z.boolean(),
+    attack_flows: z.number(),
+    tactic_count: z.number(),
+    category_count: z.number(),
+    victim_count: z.number(),
+    max_severity: z.number(),
+    tactics: z.array(z.string()),
+    categories: z.array(z.string()),
+    first_seen: z.string(),
+    last_seen: z.string(),
+    risk_score: z.number(),
+  })
+);
+
+export const NetworkPostureSchema = z.array(
+  z.object({
+    capture_session: z.number(),
+    direction: z.string(),
+    total_flows: z.number(),
+    attack_flows: z.number(),
+    critical_flows: z.number(),
+    high_flows: z.number(),
+    total_sbytes: z.number(),
+    total_dbytes: z.number(),
+  })
+);
+
+export const ProtocolProfileSchema = z.array(
+  z.object({
+    capture_session: z.number(),
+    proto: z.string(),
+    service: z.string(),
+    is_attack: z.number(),
+    flow_count: z.number(),
+    avg_duration_s: z.number(),
+    avg_sbytes: z.number(),
+    avg_dbytes: z.number(),
+    avg_packets: z.number(),
+    avg_loss: z.number(),
+    avg_byte_ratio: z.number(),
+  })
+);
+
+export const PortEvasionSchema = z.array(
+  z.object({
+    capture_session: z.number(),
+    service: z.string(),
+    dst_port: z.number(),
+    flow_count: z.number(),
+    attack_flows: z.number(),
+    attack_rate_pct: z.number(),
+    max_severity: z.number(),
+  })
+);
+
+export const IncidentPageSchema = z.object({
+  items: z.array(
+    z.object({
+      capture_session: z.number(),
+      window_5m: z.string(),
+      src_ip: z.string(),
+      dst_ip: z.string(),
+      attack_cat: z.string(),
+      tactic: z.string().nullable().optional(),
+      severity: z.number(),
+      flow_count: z.number(),
+      distinct_ports: z.number(),
+      total_bytes: z.number(),
+      first_seen: z.string(),
+      last_seen: z.string(),
+      recommended_action: z.string(),
+    })
+  ),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});

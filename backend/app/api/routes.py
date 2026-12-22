@@ -7,9 +7,15 @@ from backend.app.schemas.common import (
     AlertPage,
     CategoryCount,
     FilterParams,
+    IncidentPage,
     InvestigationResponse,
+    MitreTacticItem,
     ModelPerformanceResponse,
+    MultiStageAttacker,
+    NetworkDirectionItem,
     OverviewResponse,
+    PortEvasionItem,
+    ProtocolProfileItem,
     SocRuleSummary,
     SourceTargetItem,
     SourcesTargetsSummary,
@@ -62,3 +68,33 @@ async def soc_rules(filters: FilterParams = Depends(validated_filters), reposito
 @router.get("/model-performance", response_model=ModelPerformanceResponse)
 async def model_performance(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
     return await repository.model_performance(filters)
+
+
+@router.get("/security/mitre", response_model=list[MitreTacticItem])
+async def security_mitre(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.mitre_tactics(filters)
+
+
+@router.get("/security/multi-stage", response_model=list[MultiStageAttacker])
+async def security_multi_stage(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.multi_stage_attackers(filters)
+
+
+@router.get("/security/network-posture", response_model=list[NetworkDirectionItem])
+async def security_network_posture(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.network_posture(filters)
+
+
+@router.get("/security/protocol-profile", response_model=list[ProtocolProfileItem])
+async def security_protocol_profile(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.protocol_profile(filters)
+
+
+@router.get("/security/port-evasion", response_model=list[PortEvasionItem])
+async def security_port_evasion(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.port_evasion(filters)
+
+
+@router.get("/security/incidents", response_model=IncidentPage)
+async def security_incidents(filters: FilterParams = Depends(validated_filters), repository: Repository = Depends(get_repository)):
+    return await repository.incidents(filters)
