@@ -1,48 +1,71 @@
-# UNSW-NB15 Dataset
+# UNSW-NB15 Cybersecurity Analytics & SOC Data Warehouse
 
-This project uses the UNSW-NB15 dataset, published by UNSW Canberra at the Australian Defence Force Academy. The data was generated in the Cyber Range Lab using IXIA PerfectStorm, combining normal network traffic with synthesized attack behavior. Argus, Bro-IDS, and additional algorithms were used to produce traffic features.
+End-to-end cybersecurity analytics platform built on the **UNSW-NB15** dataset:
 
-Official source and download instructions:
-[The UNSW-NB15 Dataset - UNSW Research](https://research.unsw.edu.au/projects/unsw-nb15-dataset)
+`CSV -> pandas ETL -> PostgreSQL (stg -> dw -> mart) -> FastAPI read-only API -> React SOC Dashboard`  
+`mart.v_flow_features -> 3-layer ML Pipeline (Binary / Multiclass / Anomaly) -> dw.fact_detection`
 
-## Overview
+Official dataset source: [The UNSW-NB15 Dataset - UNSW Research](https://research.unsw.edu.au/projects/unsw-nb15-dataset)
 
-- The full dataset contains 2,540,044 records across four CSV files.
-- It has 49 features, described in `UNSW-NB15_features.csv`.
-- Labels cover normal traffic and nine attack categories: Fuzzers, Analysis, Backdoors, DoS, Exploits, Generic, Reconnaissance, Shellcode, and Worms.
-- UNSW also provides a training set with 175,341 records and a test set with 82,332 records.
+## Architecture Overview
 
-## Project Data Layout
+| Layer | Folder | Purpose |
+|---|---|---|
+| Raw & Metadata | `data/` | Metadata CSVs committed in `data/metadata/`; large raw CSVs in `data/raw/` (gitignored) |
+| Warehouse SQL | `sql/` | DDL, seed dimensions, DW load, 13 SOC/ML `mart` views, read-only API role (`soc_api_ro`), reconciliation gates |
+| Batch ETL | `etl/` | Chunked pandas extract, cleaning, port hex parsing, duplicate flagging, PostgreSQL `COPY` load |
+| 3-Layer ML Pipeline | `ml/` | Leak-free feature engineering (`full` & `no_ttl` ablation), binary/multiclass/anomaly training, batch scoring back to `dw.fact_detection` |
+| Backend API | `backend/` | Read-only FastAPI service reading exclusively from `mart.*`, OpenAPI `/docs`, request logging, CORS allowlist |
+| SOC Dashboard | `frontend/` | React + Vite + ECharts + TanStack Query/Table + Zod, 4 routes with URL-synced filters |
+| Tests & Reports | `tests/`, `reports/` | Transform, API contract, ML pipeline tests, audit & reconciliation JSON reports |
 
-```text
-data/
-  metadata/
-    NUSW-NB15_features.csv
-    UNSW-NB15_LIST_EVENTS.csv
-  raw/
-    NUSW-NB15_features.csv
-    UNSW-NB15_LIST_EVENTS.csv
-    UNSW-NB15_1.csv
-    UNSW-NB15_2.csv
-    UNSW-NB15_3.csv
-    UNSW-NB15_4.csv
-    UNSW_NB15_training-set.csv
-    UNSW_NB15_testing-set.csv
-```
+## Quick Start
 
-`data/raw/` contains the CSV inputs for ETL. CSV files in this directory are ignored by Git to keep large data files out of the repository. The two small metadata files are stored in `data/metadata/` and can be committed with the source code.
+1. **Start PostgreSQL (`postgres:16-alpine`)**:
+   ```bash
+   docker compose -f infra/docker-compose.yml up -d
+   ```
 
-The feature description file is usually named `UNSW-NB15_features.csv`; the copy currently in this project is named `NUSW-NB15_features.csv`. Keep the existing filename if the ETL code refers to it, or update the code when standardizing the name.
+2. **Initialize schema, seed dimensions, and run ETL** (requires UNSW-NB15 raw CSVs in `data/raw/`):
+   ```bash
+   cp .env.example .env
+   psql "$DW_DSN" -f sql/01_ddl.sql
+   psql "$DW_DSN" -f sql/02_seed_dimensions.sql
+   DW_DSN="postgresql://dw_user:dw_password@localhost:5432/unsw_nb15" python -m etl.run_etl
+   psql "$DW_DSN" -f sql/03_load_dw.sql
+   psql "$DW_DSN" -f sql/04_mart.sql
+   psql "$DW_DSN" -f sql/05_readonly_role.sql
+   psql "$DW_DSN" -f sql/06_reconcile.sql
+   ```
 
-## Downloading the Data
+3. **Train 3-layer ML models & score back into `dw.fact_detection`**:
+   ```bash
+   python -m pip install -r ml/requirements.txt
+   DW_DSN="postgresql://dw_user:dw_password@localhost:5432/unsw_nb15" python -m ml.run_pipeline --variant both --score
+   ```
+   Generates `models/*.joblib` and `reports/ml_evaluation.json`.
 
-Download the CSV files from the UNSW Research page above and place the ETL input files in `data/raw/`. UNSW lists the four-part CSV dataset, a ground-truth table, an event list, a feature description file, and separate training and test sets. The exact contents of `data/raw/` depend on which files you download; you do not need to download the metadata files again if they are already present in `data/metadata/`.
+4. **Run FastAPI backend** (read-only role `soc_api_ro`):
+   ```bash
+   DW_API_DW_DSN="postgresql://soc_api_ro:soc_api_readonly_change_me@localhost:5432/unsw_nb15" \
+     python -m uvicorn backend.app.main:app --reload --port 8000
+   ```
+   OpenAPI docs: `http://localhost:8000/docs`
 
-## Citation and Usage
+5. **Run React SOC Dashboard**:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Routes: `/overview`, `/sources-targets`, `/investigation`, `/detection-performance`
 
-UNSW grants use of the dataset for academic research and asks users to cite the related publications. Check the source page for current requirements and cite the following papers when using the dataset:
+6. **Run Tests**:
+   ```bash
+   python -m pytest
+   ```
 
-1. Moustafa, Nour, and Jill Slay. "UNSW-NB15: a comprehensive data set for network intrusion detection systems (UNSW-NB15 network data set)." *Military Communications and Information Systems Conference (MilCIS)*, 2015.
-2. Moustafa, Nour, and Jill Slay. "The evaluation of Network Anomaly Detection Systems: Statistical analysis of the UNSW-NB15 dataset and the comparison with the KDD99 dataset." *Information Security Journal: A Global Perspective*, 2016.
+## Citation
 
-This README records the dataset source and does not replace the terms of use on the UNSW website.
+1. Moustafa, Nour, and Jill Slay. "UNSW-NB15: a comprehensive data set for network intrusion detection systems (UNSW-NB15 network data set)." *MilCIS*, 2015.
+2. Moustafa, Nour, and Jill Slay. "The evaluation of Network Anomaly Detection Systems: Statistical analysis of the UNSW-NB15 dataset and the comparison with the KDD99 dataset." *Information Security Journal*, 2016.

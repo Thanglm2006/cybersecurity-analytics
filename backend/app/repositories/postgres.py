@@ -1,10 +1,43 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.repositories.mart_queries import where_clause
 from backend.app.schemas.common import FilterParams
+
+SEVERITY_LABELS = {1: "Low", 2: "Medium", 3: "High", 4: "Critical"}
+REPO_ROOT = Path(__file__).resolve().parents[3]
+ML_EVAL_PATH = REPO_ROOT / "reports" / "ml_evaluation.json"
+
+SOC_RULE_META = [
+    ("port_scan", "Port Scan", "1 source touching > 20 distinct destination ports in 1 minute"),
+    ("dos", "DoS Burst", ">= 500 flows into a single destination host in 1 minute"),
+    ("brute_force", "SSH/FTP Brute Force", ">= 10 short SSH/FTP sessions from 1 source in 5 minutes"),
+    ("data_exfiltration", "Outbound Data Exfiltration", "Private source sending >= 1 MB with >= 10x outbound/inbound ratio"),
+    ("beaconing", "Beaconing / Backdoor", ">= 20 regular flows with low inter-packet jitter CV < 0.15 per hour"),
+    ("worm_spread", "Worm-like Spread", "1 source contacting >= 10 destination hosts on the same port in 5 minutes"),
+]
+
+SOC_RULE_VIEWS = {
+    "port_scan": ("mart.v_port_scan", "minute DESC", "src_ip, dst_ip, capture_session, minute, ports, flows"),
+    "dos": ("mart.v_dos_alerts", "minute DESC", "dst_ip, capture_session, minute, flows, unique_sources, total_bytes"),
+    "brute_force": ("mart.v_brute_force", "window_5m DESC", "src_ip, dst_ip, service, capture_session, window_5m, attempts, avg_duration_s"),
+    "data_exfiltration": ("mart.v_data_exfiltration", "sbytes DESC", "flow_id, start_ts, capture_session, src_ip, dst_ip, dst_port, service, sbytes, dbytes, byte_ratio"),
+    "beaconing": ("mart.v_beaconing", "flows DESC", "src_ip, dst_ip, dst_port, capture_session, hour_bucket, flows, avg_sintpkt, std_sintpkt"),
+    "worm_spread": ("mart.v_worm_spread", "target_hosts DESC", "src_ip, dst_port, capture_session, window_5m, target_hosts, flows"),
+}
+
+
+def _load_offline_eval() -> dict | None:
+    if not ML_EVAL_PATH.exists():
+        return None
+    try:
+        return json.loads(ML_EVAL_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 class PostgresRepository:
@@ -50,28 +83,38 @@ class PostgresRepository:
 
     async def overview(self, filters: FilterParams):
         where, params = where_clause(filters)
-        query = f"""
+        rows = await self._fetch(
+            f"""
             SELECT count(*)::int AS total_flows,
                    count(*) FILTER (WHERE f.label = 1)::int AS attack_flows
-            FROM mart.v_flow_features f
-            JOIN dw.dim_host hs ON hs.host_key = f.src_host_key
-            JOIN dw.dim_host hd ON hd.host_key = f.dst_host_key
-            LEFT JOIN dw.dim_attack_category ac ON ac.attack_key = f.attack_key
+            FROM mart.v_flow_explorer f
             WHERE {where}
-        """
-        rows = await self._fetch(query, params)
+            """,
+            params,
+        )
         summary = rows[0] if rows else {"total_flows": 0, "attack_flows": 0}
         session_rows = await self._fetch(
             f"""
-            SELECT f.capture_session, count(*)::int AS flow_count,
+            SELECT f.capture_session,
+                   count(*)::int AS flow_count,
                    count(*) FILTER (WHERE f.label = 1)::int AS attack_count
-            FROM mart.v_flow_features f
-            JOIN dw.dim_host hs ON hs.host_key = f.src_host_key
-            JOIN dw.dim_host hd ON hd.host_key = f.dst_host_key
-            LEFT JOIN dw.dim_attack_category ac ON ac.attack_key = f.attack_key
+            FROM mart.v_flow_explorer f
             WHERE {where}
-            GROUP BY f.capture_session ORDER BY f.capture_session
-            """, params,
+            GROUP BY f.capture_session
+            ORDER BY f.capture_session
+            """,
+            params,
+        )
+        sev_rows = await self._fetch(
+            f"""
+            SELECT f.severity::int AS severity,
+                   count(*)::int AS flow_count
+            FROM mart.v_flow_explorer f
+            WHERE f.label = 1 AND f.severity IS NOT NULL AND {where}
+            GROUP BY f.severity
+            ORDER BY f.severity
+            """,
+            params,
         )
         total = summary["total_flows"]
         return {
@@ -79,76 +122,300 @@ class PostgresRepository:
             "attack_flows": summary["attack_flows"],
             "attack_rate": (summary["attack_flows"] / total) if total else 0.0,
             "sessions": session_rows,
+            "severity_breakdown": [
+                {
+                    "severity": row["severity"],
+                    "label": SEVERITY_LABELS.get(row["severity"], "Unknown"),
+                    "flow_count": row["flow_count"],
+                }
+                for row in sev_rows
+            ],
         }
+
+    async def timeline(self, filters: FilterParams):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("t.capture_session = %s")
+            params.append(filters.capture_session)
+        if filters.start_ts is not None:
+            clauses.append("t.hour_bucket >= %s")
+            params.append(filters.start_ts)
+        if filters.end_ts is not None:
+            clauses.append("t.hour_bucket <= %s")
+            params.append(filters.end_ts)
+        where = " AND ".join(clauses) or "TRUE"
+        return await self._fetch(
+            f"""
+            SELECT t.capture_session,
+                   t.hour_bucket,
+                   t.total_flows,
+                   t.attack_flows,
+                   t.severity_critical,
+                   t.severity_high,
+                   t.severity_medium,
+                   t.severity_low,
+                   t.total_bytes
+            FROM mart.v_flow_timeline t
+            WHERE {where}
+            ORDER BY t.capture_session, t.hour_bucket
+            """,
+            params,
+        )
 
     async def threats_by_category(self, filters: FilterParams):
         where, params = where_clause(filters)
         return await self._fetch(
             f"""
-            SELECT ac.attack_cat AS attack_category, count(*)::int AS flow_count,
-                   ac.severity
-            FROM mart.v_flow_features f
-            JOIN dw.dim_host hs ON hs.host_key = f.src_host_key
-            JOIN dw.dim_host hd ON hd.host_key = f.dst_host_key
-            JOIN dw.dim_attack_category ac ON ac.attack_key = f.attack_key
-            WHERE f.label = 1 AND {where}
-            GROUP BY ac.attack_cat, ac.severity ORDER BY flow_count DESC
-            """, params,
+            SELECT f.attack_cat AS attack_category,
+                   count(*)::int AS flow_count,
+                   f.severity::int AS severity
+            FROM mart.v_flow_explorer f
+            WHERE f.label = 1 AND f.attack_cat IS NOT NULL AND {where}
+            GROUP BY f.attack_cat, f.severity
+            ORDER BY flow_count DESC
+            """,
+            params,
         )
 
     async def sources_targets(self, filters: FilterParams):
         where, params = where_clause(filters)
         return await self._fetch(
             f"""
-            SELECT host(hs.ip) AS source_ip, host(hd.ip) AS destination_ip,
-                   count(*)::int AS attack_flows, max(ac.severity)::int AS max_severity
-            FROM mart.v_flow_features f
-            JOIN dw.dim_host hs ON hs.host_key = f.src_host_key
-            JOIN dw.dim_host hd ON hd.host_key = f.dst_host_key
-            JOIN dw.dim_attack_category ac ON ac.attack_key = f.attack_key
+            SELECT f.src_ip AS source_ip,
+                   f.dst_ip AS destination_ip,
+                   count(*)::int AS attack_flows,
+                   coalesce(max(f.severity), 0)::int AS max_severity
+            FROM mart.v_flow_explorer f
             WHERE f.label = 1 AND {where}
-            GROUP BY hs.ip, hd.ip ORDER BY attack_flows DESC
+            GROUP BY f.src_ip, f.dst_ip
+            ORDER BY attack_flows DESC
             LIMIT %s OFFSET %s
-            """, params + [filters.limit, filters.offset],
+            """,
+            params + [filters.limit, filters.offset],
         )
+
+    async def sources_targets_summary(self, filters: FilterParams):
+        where, params = where_clause(filters)
+        top_sources = await self._fetch(
+            f"""
+            SELECT f.src_ip AS ip,
+                   count(*)::int AS attack_flows,
+                   count(DISTINCT f.attack_cat)::int AS attack_types,
+                   count(DISTINCT f.dst_ip)::int AS counterparts,
+                   coalesce(max(f.severity), 0)::int AS max_severity
+            FROM mart.v_flow_explorer f
+            WHERE f.label = 1 AND {where}
+            GROUP BY f.src_ip
+            ORDER BY attack_flows DESC
+            LIMIT 10
+            """,
+            params,
+        )
+        top_targets = await self._fetch(
+            f"""
+            SELECT f.dst_ip AS ip,
+                   count(*)::int AS attack_flows,
+                   count(DISTINCT f.attack_cat)::int AS attack_types,
+                   count(DISTINCT f.src_ip)::int AS counterparts,
+                   coalesce(max(f.severity), 0)::int AS max_severity
+            FROM mart.v_flow_explorer f
+            WHERE f.label = 1 AND {where}
+            GROUP BY f.dst_ip
+            ORDER BY attack_flows DESC
+            LIMIT 10
+            """,
+            params,
+        )
+        svc_clauses: list[str] = []
+        svc_params: list[Any] = []
+        if filters.capture_session is not None:
+            svc_clauses.append("capture_session = %s")
+            svc_params.append(filters.capture_session)
+        svc_where = " AND ".join(svc_clauses) or "TRUE"
+        top_services = await self._fetch(
+            f"""
+            SELECT service,
+                   capture_session,
+                   total_flows,
+                   attack_flows,
+                   max_severity
+            FROM mart.v_top_services
+            WHERE {svc_where}
+            ORDER BY attack_flows DESC, total_flows DESC
+            LIMIT 12
+            """,
+            svc_params,
+        )
+        matrix = await self._fetch(
+            f"""
+            SELECT f.src_ip AS source_ip,
+                   f.dst_ip AS destination_ip,
+                   count(*)::int AS attack_flows,
+                   coalesce(max(f.severity), 0)::int AS max_severity
+            FROM mart.v_flow_explorer f
+            WHERE f.label = 1 AND {where}
+            GROUP BY f.src_ip, f.dst_ip
+            ORDER BY attack_flows DESC
+            LIMIT 40
+            """,
+            params,
+        )
+        return {
+            "top_sources": top_sources,
+            "top_targets": top_targets,
+            "top_services": top_services,
+            "matrix": matrix,
+        }
 
     async def investigation(self, ip: str, filters: FilterParams):
         where, extra = where_clause(filters)
-        params: list[Any] = [ip, ip, *extra, filters.limit, filters.offset]
-        return_rows = await self._fetch(
+        base_params: list[Any] = [ip, ip, *extra]
+        stats_rows = await self._fetch(
             f"""
-            SELECT f.flow_id, f.start_ts, host(hs.ip) AS source_ip, host(hd.ip) AS destination_ip,
-                   f.dst_port AS destination_port, f.proto AS protocol, f.service,
-                   f.label, ac.attack_cat AS attack_category
-            FROM mart.v_flow_features f
-            JOIN dw.dim_host hs ON hs.host_key = f.src_host_key
-            JOIN dw.dim_host hd ON hd.host_key = f.dst_host_key
-            LEFT JOIN dw.dim_attack_category ac ON ac.attack_key = f.attack_key
-            WHERE (hs.ip = %s::inet OR hd.ip = %s::inet) AND {where}
-            ORDER BY f.start_ts DESC LIMIT %s OFFSET %s
-            """, params,
+            SELECT count(*)::int AS total,
+                   count(*) FILTER (WHERE f.label = 1)::int AS attack_flows,
+                   coalesce(sum(f.sbytes), 0)::bigint AS total_sbytes,
+                   coalesce(sum(f.dbytes), 0)::bigint AS total_dbytes
+            FROM mart.v_flow_explorer f
+            WHERE (f.src_inet = %s::inet OR f.dst_inet = %s::inet) AND {where}
+            """,
+            base_params,
         )
-        return {"ip": ip, "total": len(return_rows), "events": return_rows, "limit": filters.limit, "offset": filters.offset}
+        port_rows = await self._fetch(
+            f"""
+            SELECT f.dst_port AS port, count(*)::int AS count
+            FROM mart.v_flow_explorer f
+            WHERE (f.src_inet = %s::inet OR f.dst_inet = %s::inet)
+              AND f.dst_port >= 0 AND {where}
+            GROUP BY f.dst_port
+            ORDER BY count DESC
+            LIMIT 8
+            """,
+            base_params,
+        )
+        event_rows = await self._fetch(
+            f"""
+            SELECT f.flow_id,
+                   f.start_ts,
+                   f.capture_session,
+                   f.src_ip AS source_ip,
+                   f.dst_ip AS destination_ip,
+                   f.src_port,
+                   f.dst_port AS destination_port,
+                   f.proto AS protocol,
+                   f.service,
+                   f.state,
+                   f.duration_s,
+                   f.sbytes,
+                   f.dbytes,
+                   f.label,
+                   f.attack_cat AS attack_category,
+                   f.severity
+            FROM mart.v_flow_explorer f
+            WHERE (f.src_inet = %s::inet OR f.dst_inet = %s::inet) AND {where}
+            ORDER BY f.start_ts DESC
+            LIMIT %s OFFSET %s
+            """,
+            base_params + [filters.limit, filters.offset],
+        )
+        stats = stats_rows[0] if stats_rows else {"total": 0, "attack_flows": 0, "total_sbytes": 0, "total_dbytes": 0}
+        return {
+            "ip": ip,
+            "total": stats["total"],
+            "attack_flows": stats["attack_flows"],
+            "total_sbytes": stats["total_sbytes"],
+            "total_dbytes": stats["total_dbytes"],
+            "top_ports": port_rows,
+            "events": event_rows,
+            "limit": filters.limit,
+            "offset": filters.offset,
+        }
 
     async def alerts(self, filters: FilterParams):
-        rows = await self._fetch(
-            """
-            SELECT flow_id, scored_at, attack_score, anomaly_score, is_alert, priority,
-                   start_ts, src_ip AS source_ip, dst_ip AS destination_ip,
-                   attack_cat AS attack_category, severity
-            FROM mart.v_alert_queue
-            WHERE is_alert = TRUE
-            ORDER BY priority DESC NULLS LAST, scored_at DESC
-            LIMIT %s OFFSET %s
-            """, [filters.limit, filters.offset],
+        where, params = where_clause(filters, alias="a")
+        count_rows = await self._fetch(
+            f"""
+            SELECT count(*)::int AS total
+            FROM mart.v_alert_queue a
+            WHERE a.is_alert = TRUE AND {where}
+            """,
+            params,
         )
-        return {"items": rows, "total": len(rows), "limit": filters.limit, "offset": filters.offset}
+        rows = await self._fetch(
+            f"""
+            SELECT a.flow_id,
+                   a.model_key,
+                   a.model_name,
+                   a.scored_at,
+                   a.attack_score,
+                   a.anomaly_score,
+                   a.is_alert,
+                   a.priority,
+                   a.start_ts,
+                   a.capture_session,
+                   a.src_ip AS source_ip,
+                   a.dst_ip AS destination_ip,
+                   a.attack_cat AS attack_category,
+                   a.severity,
+                   a.true_label,
+                   a.true_attack_cat
+            FROM mart.v_alert_queue a
+            WHERE a.is_alert = TRUE AND {where}
+            ORDER BY a.priority DESC NULLS LAST, a.attack_score DESC NULLS LAST, a.scored_at DESC
+            LIMIT %s OFFSET %s
+            """,
+            params + [filters.limit, filters.offset],
+        )
+        total = count_rows[0]["total"] if count_rows else 0
+        return {"items": rows, "total": total, "limit": filters.limit, "offset": filters.offset}
+
+    async def soc_rules(self, filters: FilterParams):
+        results = []
+        session_filter = ""
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            session_filter = "WHERE capture_session = %s"
+            params = [filters.capture_session]
+
+        for rule_key, title, description in SOC_RULE_META:
+            view_name, order_by, columns = SOC_RULE_VIEWS[rule_key]
+            count_rows = await self._fetch(f"SELECT count(*)::int AS cnt FROM {view_name} {session_filter}", params)
+            sample_rows = await self._fetch(
+                f"SELECT {columns} FROM {view_name} {session_filter} ORDER BY {order_by} LIMIT 5",
+                params,
+            )
+            results.append(
+                {
+                    "rule": rule_key,
+                    "title": title,
+                    "description": description,
+                    "alert_count": count_rows[0]["cnt"] if count_rows else 0,
+                    "sample_events": sample_rows,
+                }
+            )
+        return results
 
     async def model_performance(self, filters: FilterParams):
-        return {"metrics": await self._fetch(
+        metrics = await self._fetch(
             """
-            SELECT model_key, count(*)::int AS scored_count,
-                   count(*) FILTER (WHERE is_alert)::int AS alert_count
-            FROM dw.fact_detection GROUP BY model_key ORDER BY model_key
+            SELECT model_key,
+                   model_name,
+                   model_version,
+                   model_task,
+                   threshold,
+                   scored_count,
+                   alert_count,
+                   tp, fp, tn, fn,
+                   precision,
+                   recall,
+                   fpr,
+                   false_alerts_per_hour
+            FROM mart.v_model_evaluation
+            ORDER BY model_key
             """
-        )}
+        )
+        return {
+            "metrics": metrics,
+            "offline_evaluation": _load_offline_eval(),
+        }

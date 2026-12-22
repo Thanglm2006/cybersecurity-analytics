@@ -5,14 +5,22 @@ def test_overview_contract(client):
     assert body["total_flows"] == 10
     assert body["attack_flows"] == 3
     assert body["sessions"][0]["capture_session"] == 1
+    assert len(body["severity_breakdown"]) == 3
 
 
 def test_all_read_routes_return_contracts(client):
+    assert len(client.get("/api/v1/overview/timeline").json()) == 2
     assert client.get("/api/v1/threats/by-category").json()[0]["attack_category"] == "Generic"
     assert client.get("/api/v1/sources-targets").json()[0]["max_severity"] == 3
+    summary = client.get("/api/v1/sources-targets/summary").json()
+    assert summary["top_sources"][0]["ip"] == "10.0.0.1"
+    assert summary["top_services"][0]["service"] == "http"
     assert client.get("/api/v1/investigations/10.0.0.1").json()["events"] == []
     assert client.get("/api/v1/alerts").json()["items"] == []
-    assert client.get("/api/v1/model-performance").json()["metrics"] == []
+    assert client.get("/api/v1/soc-rules").json()[0]["rule"] == "port_scan"
+    perf = client.get("/api/v1/model-performance").json()
+    assert perf["metrics"] == []
+    assert "offline_evaluation" in perf
 
 
 def test_invalid_filter_is_rejected(client):

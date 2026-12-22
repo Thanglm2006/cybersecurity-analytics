@@ -35,6 +35,13 @@ htmlcov/
 *.log
 etl_logs/
 
+# Frontend dependencies and build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# ML artifacts (large binaries)
+models/*.joblib
+
 # IDE and operating system files
 .idea/
 .vscode/

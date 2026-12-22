@@ -437,12 +437,13 @@ DW/
 | Phase | Nội dung | Trạng thái |
 |---|---|---|
 | 0 | Data contract và môi trường | Hoàn thành |
-| 1 | PostgreSQL warehouse | Hoàn thành; DDL + seed đã chạy |
+| 1 | PostgreSQL warehouse | Hoàn thành; DDL + seed + read-only role (`sql/05_readonly_role.sql`) |
 | 2 | ETL pandas | Hoàn thành; staging + facts đã nạp |
-| 3 | Đối soát dữ liệu | Hoàn thành; counts/FK/ports đã đạt |
-| 4 | Mart và luật SOC | Hoàn thành; 4 views đã compile và query thật |
-| 5 | FastAPI backend và test | Hoàn thành; `10 passed` + production smoke |
-| Sau Phase 5 | React frontend và ML | Tạm hoãn |
+| 3 | Đối soát dữ liệu | Hoàn thành; counts/FK/ports + `sql/06_reconcile.sql` |
+| 4 | Mart và luật SOC | Hoàn thành; 13 views trong `sql/04_mart.sql` (port scan, DoS, brute force, exfiltration, beaconing, worm, timeline, explorer, model evaluation) |
+| 5 | FastAPI backend và test | Hoàn thành; đọc thuần `mart.*`, thêm `/overview/timeline`, `/sources-targets/summary`, `/soc-rules`, logging middleware |
+| 6 | Pipeline ML 3 lớp (`ml/`) | Hoàn thành mã nguồn; hỗ trợ `full` & `no_ttl` ablation, time split + session split, batch scoring về `dw.fact_detection` |
+| 7 | React SOC Dashboard (`frontend/`) | Hoàn thành mã nguồn & build; 4 route (`/overview`, `/sources-targets`, `/investigation`, `/detection-performance`) với filter đồng bộ URL |
 
 ## 6. Thứ tự ưu tiên build đến Phase 5
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -7,10 +9,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.app.api.routes import router
 from backend.app.api.deps import FilterValidationError
+from backend.app.api.routes import router
 from backend.app.core.config import get_settings
 from backend.app.repositories.postgres import PostgresRepository
+
+logger = logging.getLogger("unsw_soc_api")
 
 
 @asynccontextmanager
@@ -32,6 +36,15 @@ def create_app(repository=None) -> FastAPI:
         allow_methods=["GET"],
         allow_headers=["Content-Type"],
     )
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        started = time.perf_counter()
+        response = await call_next(request)
+        latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.info("%s %s -> %s (%.2f ms)", request.method, request.url.path, response.status_code, latency_ms)
+        response.headers["X-Process-Time-Ms"] = str(latency_ms)
+        return response
 
     @app.get("/healthz", tags=["health"])
     async def healthz():
@@ -55,6 +68,14 @@ def create_app(repository=None) -> FastAPI:
         return JSONResponse(
             status_code=422,
             content={"code": "VALIDATION_ERROR", "message": exc.message, "details": None},
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_error(_: Request, exc: Exception):
+        logger.exception("Unhandled API error: %s", exc)
+        return JSONResponse(
+            status_code=503,
+            content={"code": "DATABASE_UNAVAILABLE", "message": "Warehouse query failed", "details": None},
         )
 
     app.include_router(router)

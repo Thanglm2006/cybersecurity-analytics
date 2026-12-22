@@ -7,5 +7,15 @@ def test_health_and_ready(client):
 
 def test_openapi_contains_versioned_routes(client):
     document = client.get("/openapi.json").json()
-    assert "/api/v1/overview" in document["paths"]
-    assert "/api/v1/alerts" in document["paths"]
+    for path in (
+        "/api/v1/overview",
+        "/api/v1/overview/timeline",
+        "/api/v1/threats/by-category",
+        "/api/v1/sources-targets",
+        "/api/v1/sources-targets/summary",
+        "/api/v1/investigations/{ip}",
+        "/api/v1/alerts",
+        "/api/v1/soc-rules",
+        "/api/v1/model-performance",
+    ):
+        assert path in document["paths"]
