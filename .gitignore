@@ -1,67 +1,41 @@
-# ==============================================================================
-# DATASET IGNORE (CRITICAL: Do NOT commit large raw & processed data to Git)
-# ==============================================================================
+# Raw datasets are large and can be downloaded from the official source.
 data/raw/*.csv
-data/processed/*
+
+# Generated or processed datasets
+data/processed/
 *.csv.gz
 *.parquet
 *.dump
 *.tar.gz
 
-# Retain lightweight schema metadata
-!data/metadata/NUSW-NB15_features.csv
-!data/metadata/UNSW-NB15_LIST_EVENTS.csv
-
-# ==============================================================================
-# PYTHON ENVIRONMENT & CACHE
-# ==============================================================================
+# Python environments and generated files
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
 build/
-develop-eggs/
 dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual Environments
 venv/
 .venv/
 env/
 ENV/
-env.bak/
-venv.bak/
 
-# Local environment secrets
+# Local environment files and secrets
 .env
+.env.*
+!.env.example
 
-# Testing & Coverage
+# Test output and runtime logs
 .pytest_cache/
 .coverage
 htmlcov/
 .tox/
-
-# ==============================================================================
-# ETL/runtime logs
-# ==============================================================================
 *.log
 etl_logs/
 
-# ==============================================================================
-# IDE & SYSTEM ARTIFACTS
-# ==============================================================================
+# IDE and operating system files
 .idea/
 .vscode/
 *.swp

@@ -1,237 +1,48 @@
-# UNSW-NB15 Data Warehouse
+# UNSW-NB15 dataset
 
-Kho dữ liệu phân tích lưu lượng mạng UNSW-NB15 theo mô hình Kimball Star Schema.
+Project nay su dung bo du lieu UNSW-NB15 do UNSW Canberra tai Australian Defence Force Academy cong bo. Du lieu duoc tao trong Cyber Range Lab bang IXIA PerfectStorm, ket hop luu luong mang binh thuong voi cac hanh vi tan cong tong hop. Argus, Bro-IDS va cac thuat toan xu ly duoc dung de tao cac dac trung luu luong.
 
-- DuckDB: đọc và làm sạch CSV bằng SQL.
-- PostgreSQL: staging, dimensions, fact và analytical views.
-- FastAPI: REST API và server-side filtering/pagination.
-- React/Vite/Recharts: dashboard và ETL/Data Quality page.
+Nguon chinh thuc va huong dan tai du lieu:
+[The UNSW-NB15 Dataset - UNSW Research](https://research.unsw.edu.au/projects/unsw-nb15-dataset)
 
-## Pipeline
+## Tong quan
 
-```text
-4 CSV raw
-  -> DuckDB SQL ETL
-  -> PostgreSQL staging
-  -> dimensions + fact
-  -> materialized views
-  -> FastAPI
-  -> React
-```
+- Tong bo du lieu goc co 2,540,044 ban ghi trong bon file CSV.
+- Bo dac trung co 49 truong, duoc mo ta trong `UNSW-NB15_features.csv`.
+- Cac nhan gom luu luong binh thuong va chin nhom tan cong: Fuzzers, Analysis, Backdoors, DoS, Exploits, Generic, Reconnaissance, Shellcode va Worms.
+- Trang UNSW cung cap them bo train 175,341 ban ghi va bo test 82,332 ban ghi.
 
-ETL được triển khai bằng DuckDB SQL và nạp trực tiếp vào PostgreSQL.
-
-## Cấu trúc chính
+## Cau truc trong project
 
 ```text
-etl/
-  run_etl.py              # DuckDB -> PostgreSQL full reload
-  clean_staging.sql       # cleaning rules
-  requirements.txt
-sql/
-  01_staging_tables.sql
-  02_star_schema_ddl.sql
-  03_load_dimensions.sql
-  04_load_fact.sql
-  05_analytical_views.sql
-  06_refresh_analytics.sql
-backend/app.py            # API
-frontend/src/
-  api/                    # API client modules
-  config.js               # API base URL
-  pages/                  # DashboardPage, ETLPage
-  components/             # charts and UI
+data/
+  metadata/
+    NUSW-NB15_features.csv
+    UNSW-NB15_LIST_EVENTS.csv
+  raw/
+    NUSW-NB15_features.csv
+    UNSW-NB15_LIST_EVENTS.csv
+    UNSW-NB15_1.csv
+    UNSW-NB15_2.csv
+    UNSW-NB15_3.csv
+    UNSW-NB15_4.csv
+    UNSW_NB15_training-set.csv
+    UNSW_NB15_testing-set.csv
 ```
 
-Chi tiết ETL: [ETL_PLAN.md](ETL_PLAN.md).
+`data/raw/` la noi dat cac CSV dau vao cho ETL. Cac file CSV trong thu muc nay duoc Git ignore de tranh day cac tep lon len repository. Hai file mo ta nhe duoc luu trong `data/metadata/` va co the commit cung ma nguon.
 
-## Yêu cầu
+Ten file dac trung trong bo du lieu UNSW thuong duoc viet la `UNSW-NB15_features.csv`; file hien co trong project mang ten `NUSW-NB15_features.csv`. Hay giu dung ten file ma ETL dang tham chieu hoac doi ten dong bo trong ma nguon neu can chuan hoa.
 
-- Docker và Docker Compose.
-- Python 3.11+ nếu chạy ETL ngoài Docker.
-- Node.js LTS và npm cho frontend.
-- Python chỉ cần khi chạy ETL ngoài Docker hoặc phát triển backend ngoài Docker.
+## Tai du lieu
 
-Kiểm tra nhanh:
+Tai cac CSV tu trang UNSW Research o tren va dat cac file dau vao tai `data/raw/`. Trang UNSW liet ke bo CSV chia thanh bon phan, bang ground truth, danh sach su kien, file mo ta dac trung, va cac bo train/test rieng. Noi dung thu muc `data/raw/` tuy thuoc vao cac tep da tai; khong can tai lai cac file metadata neu da co trong `data/metadata/`.
 
-```bash
-docker --version
-docker compose version
-python3 --version
-node --version
-npm --version
-```
+## Trich dan va quyen su dung
 
-## Chuẩn bị dữ liệu
+Trang UNSW cho phep su dung bo du lieu cho nghien cuu hoc thuat va yeu cau trich dan cac cong trinh lien quan. Khi su dung, hay kiem tra trang nguon de xem yeu cau hien hanh va trich dan cac bai bao sau:
 
-Đặt bốn file raw vào:
+1. Moustafa, Nour, and Jill Slay. "UNSW-NB15: a comprehensive data set for network intrusion detection systems (UNSW-NB15 network data set)." *Military Communications and Information Systems Conference (MilCIS)*, 2015.
+2. Moustafa, Nour, and Jill Slay. "The evaluation of Network Anomaly Detection Systems: Statistical analysis of the UNSW-NB15 dataset and the comparison with the KDD99 dataset." *Information Security Journal: A Global Perspective*, 2016.
 
-```text
-data/raw/UNSW-NB15_1.csv
-data/raw/UNSW-NB15_2.csv
-data/raw/UNSW-NB15_3.csv
-data/raw/UNSW-NB15_4.csv
-```
-
-Các file CSV không commit vào Git.
-
-## Khởi động PostgreSQL và API
-
-```bash
-cp .env.example .env
-docker compose up -d postgres api
-docker compose ps
-```
-
-Kiểm tra API:
-
-```bash
-curl http://localhost:8009/health
-```
-
-API phải trả về trạng thái `ok` trước khi chạy ETL.
-
-Nếu cổng PostgreSQL `5437` bị chiếm, sửa `POSTGRES_PORT` trong `.env`. API container vẫn kết nối PostgreSQL qua network Docker.
-
-## Chạy toàn bộ project bằng một lệnh
-
-Trên Ubuntu, có thể dùng script bootstrap:
-
-```bash
-chmod +x run_project.sh stop_project.sh
-./run_project.sh
-```
-
-Script sẽ kiểm tra raw files, khởi động PostgreSQL/API, chờ API healthy, cài frontend dependencies nếu thiếu, mở Vite ngay và chạy DuckDB ETL trong container song song. Dashboard có thể mở trong lúc ETL đang chạy; trang ETL hiển thị trạng thái audit.
-
-Các cổng mặc định:
-
-```text
-PostgreSQL: localhost:5437
-API:        http://localhost:8009
-Frontend:   http://localhost:5175
-```
-
-Dừng Docker services:
-
-```bash
-./stop_project.sh
-```
-
-## Chạy ETL bằng Docker
-
-Đây là cách khuyến nghị:
-
-```bash
-docker compose run --build etl
-docker compose rm -f etl
-```
-
-Service ETL đọc `data/raw` ở chế độ read-only, dùng DuckDB làm sạch và nạp PostgreSQL. Sau khi chạy xong, kiểm tra:
-
-ETL in progress theo từng phase và elapsed time; bước fact có thể mất vài phút vì PostgreSQL phải nạp 2.54M dòng vào bảng partitioned và các index.
-
-```bash
-docker compose exec postgres psql -U unsw -d unsw_dw -c "SELECT count(*) AS staging FROM stg_network_flow; SELECT count(*) AS fact FROM fact_network_flow;"
-curl http://localhost:8009/api/v1/etl/status
-```
-
-## Chạy ETL ngoài Docker
-
-```bash
-source ~/venv/bin/activate
-pip install -r etl/requirements.txt
-python -m etl.run_etl --raw-dir data/raw
-```
-
-Có thể chạy sample trước:
-
-```bash
-python -m etl.run_etl --raw-dir data/raw --sample-limit 50000
-```
-
-Full ETL sẽ:
-
-1. Đọc bốn CSV bằng DuckDB.
-2. Làm sạch và ép kiểu bằng `etl/clean_staging.sql`.
-3. Ghi staging bằng PostgreSQL `COPY`.
-4. Nạp dimensions và fact bằng SQL.
-5. Refresh materialized views.
-6. Ghi trạng thái vào `etl_run_audit`.
-7. Fail nếu source/staging/fact không khớp số dòng.
-
-## Chạy frontend
-
-```bash
-cd frontend
-cp .env.example .env
-npm install
-npm run dev
-```
-
-Mở `http://localhost:5175`.
-
-API base URL cấu hình tại `frontend/.env`:
-
-```env
-VITE_API_BASE_URL=https://dw-api.caelestial.store
-```
-
-Khi chạy local không tunnel, đặt `VITE_API_BASE_URL=` để Vite proxy tới `http://localhost:8009`. Khi tunnel frontend, dùng `https://dw-api.caelestial.store`.
-
-Với tunnel hiện tại:
-
-```text
-Frontend: https://dw.caelestial.store
-Backend:  https://dw-api.caelestial.store
-```
-
-`FRONTEND_ORIGINS` đã cho phép cả `http://localhost:5175` và `https://dw.caelestial.store` để dùng được local lẫn tunnel.
-
-Lưu ý: `.env` là file local bị Git ignore. Nếu file đã tồn tại từ trước, Compose vẫn tự append domain tunnel khi tạo API container.
-
-Tunnel phải route đúng:
-
-```text
-dw.caelestial.store     -> http://localhost:5175
-dw-api.caelestial.store -> http://localhost:8009
-```
-
-Frontend gồm:
-
-- Dashboard: KPI, attack distribution, timeline, hourly profile, protocol/service, port profile, top IP, flow search.
-- ETL & Data Quality: pipeline status, audit history, row counts, reject rows và quality metrics.
-
-## API chính
-
-```text
-GET /api/v1/metrics/overview
-GET /api/v1/metrics/traffic
-GET /api/v1/metrics/protocol-volume
-GET /api/v1/metrics/ports
-GET /api/v1/attacks/distribution
-GET /api/v1/traffic/timeseries
-GET /api/v1/flows/search
-GET /api/v1/etl/status
-GET /api/v1/etl/runs
-```
-
-## Khởi tạo lại database
-
-Các file trong `docker-entrypoint-initdb.d` chỉ chạy khi volume mới được tạo. Nếu cần reset database:
-
-```bash
-docker compose down -v
-docker compose up -d postgres api
-docker compose run --rm etl
-```
-
-Lệnh này xóa dữ liệu PostgreSQL hiện tại.
-
-## Kiểm thử
-
-```bash
-python -m compileall backend etl
-docker compose config
-git diff --check
-```
+README nay chi ghi nhan nguon du lieu; khong thay the dieu khoan su dung tren trang UNSW.
