@@ -1,0 +1,14 @@
+{
+  "feature_columns": 49,
+  "raw_files": {
+    "UNSW-NB15_1.csv": 700001,
+    "UNSW-NB15_2.csv": 700001,
+    "UNSW-NB15_3.csv": 700001,
+    "UNSW-NB15_4.csv": 440044
+  },
+  "raw_records": 2540047,
+  "training_records": 82332,
+  "testing_records": 175341,
+  "events_total_expected": 2540044,
+  "known_record_difference": 3
+}

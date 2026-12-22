@@ -1,0 +1,14 @@
+{
+  "raw_records": 2540047,
+  "fact_connection": 2540047,
+  "label_attack_records": 321283,
+  "fact_security_event": 321283,
+  "normal_records": 2218764,
+  "list_events_normal_records": 2218761,
+  "known_normal_difference": 3,
+  "invalid_ports": 0,
+  "duplicate_rows_marked": 480633,
+  "orphan_fact_rows": 0,
+  "attack_categories_match_list_events": true,
+  "status": "passed"
+}

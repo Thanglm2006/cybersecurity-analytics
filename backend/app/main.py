@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from backend.app.api.routes import router
+from backend.app.api.deps import FilterValidationError
+from backend.app.core.config import get_settings
+from backend.app.repositories.postgres import PostgresRepository
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    repository = app.state.repository
+    await repository.start()
+    yield
+    await repository.close()
+
+
+def create_app(repository=None) -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="UNSW-NB15 SOC API", version="1.0.0", lifespan=lifespan)
+    app.state.repository = repository or PostgresRepository(settings)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET"],
+        allow_headers=["Content-Type"],
+    )
+
+    @app.get("/healthz", tags=["health"])
+    async def healthz():
+        return {"status": "ok"}
+
+    @app.get("/readyz", tags=["health"])
+    async def readyz(request: Request):
+        if not await request.app.state.repository.ready():
+            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        return {"status": "ready"}
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=422,
+            content={"code": "VALIDATION_ERROR", "message": "Invalid request", "details": exc.errors()},
+        )
+
+    @app.exception_handler(FilterValidationError)
+    async def filter_validation_error(_: Request, exc: FilterValidationError):
+        return JSONResponse(
+            status_code=422,
+            content={"code": "VALIDATION_ERROR", "message": exc.message, "details": None},
+        )
+
+    app.include_router(router)
+    return app
+
+
+app = create_app()
