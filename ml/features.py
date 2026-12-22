@@ -125,7 +125,7 @@ def load_features_from_postgres(dsn: str, limit: int | None = None) -> pd.DataFr
             SELECT f.*
             FROM mart.v_flow_features f, total t
             WHERE f.is_duplicate = FALSE
-              AND (abs(hashtext(f.flow_id::text)) % greatest((t.cnt / %s)::int, 1)) = 0
+              AND mod(abs(hashtext(f.flow_id::text)::bigint), greatest((t.cnt / %s)::int, 1)) = 0
             ORDER BY f.start_ts, f.flow_id
             LIMIT %s
         """
