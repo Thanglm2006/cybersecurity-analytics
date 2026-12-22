@@ -26,5 +26,8 @@ def test_openapi_contains_versioned_routes(client):
         "/api/v1/security/peak-hours",
         "/api/v1/security/systems",
         "/api/v1/security/systems/{ip}/timeline",
+        "/api/v1/response/playbook",
+        "/api/v1/response/incidents",
+        "/api/v1/response/incidents/{incident_key}",
     ):
         assert path in document["paths"]

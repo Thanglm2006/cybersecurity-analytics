@@ -259,3 +259,46 @@ class InMemoryRepository:
                 }
             ],
         }
+
+    async def response_incidents(self, filters: FilterParams, *, status: str | None = None, asset_weight: float = 1.0):
+        item = {
+            "incident_key": "demo-inc-1",
+            "capture_session": 1,
+            "window_5m": "2015-01-22T12:00:00Z",
+            "src_ip": "10.0.0.1",
+            "dst_ip": "10.0.0.2",
+            "attack_cat": "Backdoors",
+            "tactic": "Persistence",
+            "severity": 4,
+            "flow_count": 12,
+            "distinct_ports": 2,
+            "total_bytes": 9600,
+            "first_seen": "2015-01-22T12:00:00Z",
+            "last_seen": "2015-01-22T12:04:00Z",
+            "status": "new",
+            "asset_weight": asset_weight,
+            "assigned_to": None,
+            "notes": None,
+            "updated_at": None,
+            "confidence": 0.798,
+            "priority_score": round(0.798 * 4 * asset_weight, 2),
+            "recommended_action": "Cô lập máy đích, điều tra ngay",
+        }
+        items = [item] if (not status or status == "new") else []
+        return {
+            "items": items,
+            "total": len(items),
+            "status_counts": {"new": 1, "investigating": 0, "contained": 0, "resolved": 0, "false_positive": 0},
+            "limit": filters.limit,
+            "offset": filters.offset,
+        }
+
+    async def update_incident_triage(self, incident_key: str, payload):
+        return {
+            "incident_key": incident_key,
+            "status": payload.status,
+            "asset_weight": payload.asset_weight,
+            "assigned_to": payload.assigned_to,
+            "notes": payload.notes,
+            "updated_at": "2026-12-23T00:00:00Z",
+        }

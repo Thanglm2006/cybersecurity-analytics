@@ -1,12 +1,13 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Clock, Crosshair, Radar, Search, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Activity, Clock, Crosshair, Radar, Search, ShieldAlert, ShieldCheck, Siren } from "lucide-react";
 import { fetchReady } from "../api/soc.js";
 import { FilterBar } from "./FilterBar.jsx";
 
 const NAV_ITEMS = [
   { to: "/overview", label: "Tổng quan", icon: ShieldAlert },
+  { to: "/incident-response", label: "Xử lý tấn công", icon: Siren },
   { to: "/attack-insights", label: "Thời điểm & mục tiêu", icon: Clock },
   { to: "/threat-hunting", label: "Săn mối đe doạ", icon: Radar },
   { to: "/sources-targets", label: "Nguồn & mục tiêu", icon: Crosshair },

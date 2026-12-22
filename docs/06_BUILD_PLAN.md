@@ -23,7 +23,7 @@ Nếu container đã tồn tại thì dùng `docker start unsw-nb15-postgres`, k
 
 ## 1. Hiện trạng và quyết định đầu vào
 
-Repository có tài liệu và dữ liệu; mã nguồn đang được triển khai tuần tự đến Phase 5. React frontend và ML chưa triển khai.
+Repository đã triển khai đầy đủ: Data Warehouse PostgreSQL, ETL pandas (+ nạp `dw.ref_attack_event`), 13 view + 9 materialized view `mart`, bảng trạng thái ứng cứu `soc.incident_response`, FastAPI backend (cổng `8091`), pipeline ML 3 lớp (`ml/`), và React SOC Dashboard 7 trang (cổng `5200`, tunnel `https://dw.caelestial.store`).
 
 - Kiến trúc mục tiêu: `CSV -> pandas ETL -> PostgreSQL -> mart -> API -> React dashboard`; ML cũng đọc từ `mart` và ghi kết quả về `dw`.
 - Dữ liệu chính gồm 4 file raw, tổng `2.540.047` dòng và 49 thuộc tính.

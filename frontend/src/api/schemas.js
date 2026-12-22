@@ -312,3 +312,45 @@ export const SystemTimelineSchema = z.object({
     })
   ),
 });
+
+export const PlaybookTierSchema = z.object({
+  severity: z.number(),
+  label: z.string(),
+  categories: z.array(z.string()),
+  summary_action: z.string(),
+  steps: z.array(z.string()),
+});
+
+export const PlaybookListSchema = z.array(PlaybookTierSchema);
+
+export const ResponseIncidentSchema = z.object({
+  incident_key: z.string(),
+  capture_session: z.number(),
+  window_5m: z.string(),
+  src_ip: z.string(),
+  dst_ip: z.string(),
+  attack_cat: z.string(),
+  tactic: z.string().nullable().optional(),
+  severity: z.number(),
+  flow_count: z.number(),
+  distinct_ports: z.number(),
+  total_bytes: z.number(),
+  first_seen: z.string(),
+  last_seen: z.string(),
+  status: z.enum(["new", "investigating", "contained", "resolved", "false_positive"]),
+  asset_weight: z.number(),
+  assigned_to: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  confidence: z.number(),
+  priority_score: z.number(),
+  recommended_action: z.string(),
+});
+
+export const ResponseIncidentPageSchema = z.object({
+  items: z.array(ResponseIncidentSchema),
+  total: z.number(),
+  status_counts: z.record(z.number()),
+  limit: z.number(),
+  offset: z.number(),
+});

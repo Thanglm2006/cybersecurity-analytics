@@ -1,6 +1,6 @@
 # PHÂN TÍCH CHI TIẾT DỮ LIỆU THÔ DATASET UNSW-NB15
 
-> Ghi chú pipeline: các quy tắc làm sạch trong báo cáo này được triển khai trong DuckDB SQL tại `etl/clean_staging.sql`. PostgreSQL là Data Warehouse đích.
+> Ghi chú pipeline: các quy tắc làm sạch trong báo cáo này được triển khai bằng **Python pandas ETL** (`etl/extract.py`, `etl/transform.py`, `etl/load.py`) nạp vào **PostgreSQL** (`stg -> dw -> mart`).
 
 ---
 
@@ -70,13 +70,13 @@ Dataset **UNSW-NB15** là bộ dữ liệu chuẩn quốc tế về an ninh mạ
 ### 3.1 Bất thường về cấu trúc tệp (File & Schema Inconsistencies)
 1. **Thiếu hoàn toàn Header**: Cả 4 tệp thô đều không có dòng tiêu đề cột. Phải nạp từ tệp `NUSW-NB15_features.csv`.
 2. **Ký tự UTF-8 BOM**: Tệp `UNSW-NB15_1.csv` chứa chuỗi byte `\xef\xbb\xbf` ở đầu tệp, khiến cột đầu tiên bị lỗi nhận diện nếu parser không dùng `utf-8-sig`.
-3. **Lỗi chính tả tên trường**: Trường số 43 trong tệp `features.csv` bị ghi nhầm thành `ct_src_ ltm` (chứa dấu cách thừa ở giữa). Cần chuẩn hóa thành `ct_src_ltm`.
+3. **Lỗi chính tả tên trường**: Trường số **44** trong tệp `features.csv` bị ghi nhầm thành `ct_src_ ltm` (chứa dấu cách thừa ở giữa). Cần chuẩn hóa thành `ct_src_ltm`.
 
 ### 3.2 Ô nhiễm kiểu dữ liệu ở cổng mạng (`sport`, `dsport`)
 Cột cổng mạng về nguyên tắc phải là số nguyên `[0 - 65535]`, nhưng thực tế bị lẫn lộn các giá trị:
 * **Chuỗi Hexadecimal**: `'0x000b'` (11), `'0x000c'` (12), `'0xc0a8'` (49320).
 * **Ký tự gạch ngang `'-'`**: Xuất hiện khi gói tin thuộc giao thức không cổng (ICMP, ARP, OSPF).
-* **Giá trị rác tràn dải cổng**: Xuất hiện giá trị `'0x20205321'` (538,997,537 > 65535).
+* **Giá trị rác tràn dải cổng**: Xuất hiện giá trị `'0x20205321'` (**538,989,345** > 65535).
 * **Số lượng dòng dị biệt**: Có **8 dòng** ở `sport` và **304 dòng** ở `dsport`.
 
 ### 3.3 Dữ liệu khuyết và Placeholder (Missing & Blanks)
@@ -102,4 +102,4 @@ Các trường đo lường lưu lượng (`dur`, `sbytes`, `dbytes`, `Sload`, `
 * `Dpkts`: 50% là 18 gói tin, cực đại lên tới **10,970 gói tin**.
 
 ### 3.6 Trùng lặp bản ghi (Duplicates)
-* Tồn tại khoảng **170,000 dòng (~6.7%)** trùng lặp 100% tất cả các trường dữ liệu (cùng IP nguồn/đích, cổng, giao thức, dấu thời gian, số byte và số gói tin).
+* Kết quả kiểm tra hash toàn bộ 49 cột trên `2,540,047` dòng ghi nhận **480,633 dòng** trùng lặp (được giữ lại và gắn cờ `is_duplicate = true`, lọc ra khi huấn luyện ML).

@@ -10,8 +10,10 @@ import {
   NetworkPostureSchema,
   OverviewSchema,
   PeakHoursSchema,
+  PlaybookListSchema,
   PortEvasionSchema,
   ProtocolProfileSchema,
+  ResponseIncidentPageSchema,
   SocRulesSchema,
   SourcesTargetsSummarySchema,
   SystemListSchema,
@@ -144,4 +146,26 @@ export async function fetchSystemTimeline(ip, filters) {
     }),
   });
   return SystemTimelineSchema.parse(data);
+}
+
+export async function fetchPlaybook() {
+  const { data } = await apiClient.get("/api/v1/response/playbook");
+  return PlaybookListSchema.parse(data);
+}
+
+export async function fetchResponseIncidents(filters, { status = "", assetWeight = 1.0, limit = 25, offset = 0 } = {}) {
+  const { data } = await apiClient.get("/api/v1/response/incidents", {
+    params: buildQueryParams(filters, {
+      status: status || undefined,
+      asset_weight: assetWeight,
+      limit,
+      offset,
+    }),
+  });
+  return ResponseIncidentPageSchema.parse(data);
+}
+
+export async function patchIncidentTriage(incidentKey, payload) {
+  const { data } = await apiClient.patch(`/api/v1/response/incidents/${encodeURIComponent(incidentKey)}`, payload);
+  return data;
 }

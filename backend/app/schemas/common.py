@@ -309,3 +309,57 @@ class SystemTimelineResponse(BaseModel):
     ip: str
     profile: SystemAttackProfile | None = None
     timeline: list[SystemHourlyItem]
+
+
+IncidentStatus = Literal["new", "investigating", "contained", "resolved", "false_positive"]
+
+
+class PlaybookTier(BaseModel):
+    severity: int
+    label: str
+    categories: list[str]
+    summary_action: str
+    steps: list[str]
+
+
+class ResponseIncidentItem(BaseModel):
+    incident_key: str
+    capture_session: int
+    window_5m: datetime
+    src_ip: str
+    dst_ip: str
+    attack_cat: str
+    tactic: str | None = None
+    severity: int
+    flow_count: int
+    distinct_ports: int
+    total_bytes: int
+    first_seen: datetime
+    last_seen: datetime
+    status: IncidentStatus = "new"
+    asset_weight: float = 1.0
+    assigned_to: str | None = None
+    notes: str | None = None
+    updated_at: datetime | None = None
+    confidence: float
+    priority_score: float
+    recommended_action: str
+
+
+class ResponseIncidentPage(BaseModel):
+    items: list[ResponseIncidentItem]
+    total: int
+    status_counts: dict[str, int]
+    limit: int
+    offset: int
+
+
+class IncidentTriageUpdate(BaseModel):
+    src_ip: str
+    dst_ip: str
+    attack_cat: str
+    window_5m: datetime
+    status: IncidentStatus = "investigating"
+    asset_weight: float = Field(default=1.0, ge=0.5, le=5.0)
+    assigned_to: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, max_length=500)

@@ -93,6 +93,9 @@ docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 <
 echo "    Building deep security analytics materialized views..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/07_deep_security_mart.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/05_readonly_role.sql >/dev/null
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/08_incident_response.sql >/dev/null
+echo "    Loading reference attack events (UNSW-NB15_LIST_EVENTS.csv)..."
+DW_DSN="$DW_DSN" python3 -m etl.load_events
 echo "    Running reconciliation check..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/06_reconcile.sql
 

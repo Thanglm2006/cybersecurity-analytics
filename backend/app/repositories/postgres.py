@@ -675,3 +675,136 @@ class PostgresRepository:
             "profile": profile_rows[0] if profile_rows else None,
             "timeline": timeline_rows,
         }
+
+    async def _execute_write(self, query: str, params: list[Any]) -> dict | None:
+        if self.pool is None:
+            await self.start()
+        async with self.pool.connection() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    "SELECT set_config('statement_timeout', %s, true)",
+                    (f"{self.settings.query_timeout_ms}ms",),
+                )
+                await cursor.execute(query, params)
+                row = await cursor.fetchone()
+            await connection.commit()
+            return row
+
+    async def response_incidents(
+        self,
+        filters: FilterParams,
+        *,
+        status: str | None = None,
+        asset_weight: float = 1.0,
+    ):
+        clauses: list[str] = []
+        params: list[Any] = []
+        if filters.capture_session is not None:
+            clauses.append("i.capture_session = %s")
+            params.append(filters.capture_session)
+        if filters.src_ip is not None:
+            clauses.append("i.src_inet = %s::inet")
+            params.append(str(filters.src_ip))
+        if filters.dst_ip is not None:
+            clauses.append("i.dst_inet = %s::inet")
+            params.append(str(filters.dst_ip))
+        if filters.attack_category is not None:
+            clauses.append("i.attack_cat = %s")
+            params.append(filters.attack_category)
+        if filters.severity is not None:
+            clauses.append("i.severity = %s")
+            params.append(filters.severity)
+        if status:
+            clauses.append("coalesce(r.status, 'new') = %s")
+            params.append(status)
+        where = " AND ".join(clauses) or "TRUE"
+
+        key_expr = "md5(concat_ws('|', i.capture_session, i.window_5m, i.src_ip, i.dst_ip, i.attack_cat))"
+        status_rows = await self._fetch(
+            f"""
+            SELECT coalesce(r.status, 'new') AS status, count(*)::int AS cnt
+            FROM mart.mv_incidents i
+            LEFT JOIN soc.incident_response r ON r.incident_key = {key_expr}
+            GROUP BY 1
+            """
+        )
+        status_counts = {row["status"]: row["cnt"] for row in status_rows}
+        for key in ("new", "investigating", "contained", "resolved", "false_positive"):
+            status_counts.setdefault(key, 0)
+
+        count_rows = await self._fetch(
+            f"""
+            SELECT count(*)::int AS total
+            FROM mart.mv_incidents i
+            LEFT JOIN soc.incident_response r ON r.incident_key = {key_expr}
+            WHERE {where}
+            """,
+            params,
+        )
+        rows = await self._fetch(
+            f"""
+            SELECT {key_expr} AS incident_key,
+                   i.capture_session,
+                   i.window_5m,
+                   i.src_ip,
+                   i.dst_ip,
+                   i.attack_cat,
+                   i.tactic,
+                   i.severity,
+                   i.flow_count,
+                   i.distinct_ports,
+                   i.total_bytes,
+                   i.first_seen,
+                   i.last_seen,
+                   coalesce(r.status, 'new') AS status,
+                   coalesce(r.asset_weight, %s)::double precision AS asset_weight,
+                   r.assigned_to,
+                   r.notes,
+                   r.updated_at,
+                   round(least(1.0, 0.55 + ln(greatest(i.flow_count, 1)) / 10.0)::numeric, 3)::double precision AS confidence,
+                   round((least(1.0, 0.55 + ln(greatest(i.flow_count, 1)) / 10.0) * i.severity * coalesce(r.asset_weight, %s))::numeric, 2)::double precision AS priority_score,
+                   i.recommended_action
+            FROM mart.mv_incidents i
+            LEFT JOIN soc.incident_response r ON r.incident_key = {key_expr}
+            WHERE {where}
+            ORDER BY priority_score DESC, i.flow_count DESC, i.window_5m DESC
+            LIMIT %s OFFSET %s
+            """,
+            [asset_weight, asset_weight, *params, filters.limit, filters.offset],
+        )
+        return {
+            "items": rows,
+            "total": count_rows[0]["total"] if count_rows else 0,
+            "status_counts": status_counts,
+            "limit": filters.limit,
+            "offset": filters.offset,
+        }
+
+    async def update_incident_triage(self, incident_key: str, payload):
+        return await self._execute_write(
+            """
+            INSERT INTO soc.incident_response (
+              incident_key, src_ip, dst_ip, attack_cat, window_5m,
+              status, asset_weight, assigned_to, notes, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+            ON CONFLICT (incident_key) DO UPDATE SET
+              status = EXCLUDED.status,
+              asset_weight = EXCLUDED.asset_weight,
+              assigned_to = EXCLUDED.assigned_to,
+              notes = EXCLUDED.notes,
+              updated_at = now()
+            RETURNING incident_key, status, asset_weight, assigned_to, notes, updated_at
+            """,
+            [
+                incident_key,
+                payload.src_ip,
+                payload.dst_ip,
+                payload.attack_cat,
+                payload.window_5m,
+                payload.status,
+                payload.asset_weight,
+                payload.assigned_to,
+                payload.notes,
+            ],
+        )

@@ -30,6 +30,22 @@ def test_all_read_routes_return_contracts(client):
     assert client.get("/api/v1/security/peak-hours").json()["peak_hour_utc"] == 12
     assert client.get("/api/v1/security/systems").json()[0]["dominant_attack_cat"] == "Generic"
     assert client.get("/api/v1/security/systems/10.0.0.2/timeline").json()["timeline"][0]["hour_utc"] == 12
+    assert len(client.get("/api/v1/response/playbook").json()) == 4
+    assert client.get("/api/v1/response/incidents").json()["items"][0]["priority_score"] > 0
+    patched = client.patch(
+        "/api/v1/response/incidents/demo-inc-1",
+        json={
+            "src_ip": "10.0.0.1",
+            "dst_ip": "10.0.0.2",
+            "attack_cat": "Backdoors",
+            "window_5m": "2015-01-22T12:00:00Z",
+            "status": "contained",
+            "asset_weight": 2.0,
+            "notes": "Isolated host",
+        },
+    )
+    assert patched.status_code == 200
+    assert patched.json()["status"] == "contained"
 
 
 def test_invalid_filter_is_rejected(client):

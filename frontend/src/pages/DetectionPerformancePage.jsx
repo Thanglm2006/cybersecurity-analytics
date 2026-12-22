@@ -61,6 +61,87 @@ export function DetectionPerformancePage({ filters, searchString }) {
     };
   }, [perf.data]);
 
+  const multiclassInfo = useMemo(() => {
+    const mc =
+      perf.data?.offline_evaluation?.variants?.full?.multiclass ||
+      perf.data?.offline_evaluation?.variants?.no_ttl?.multiclass;
+    if (!mc || mc.skipped || !mc.best_model) return null;
+    return { bestModel: mc.best_model, ...(mc.models?.[mc.best_model] || {}) };
+  }, [perf.data]);
+
+  const perClassOption = useMemo(() => {
+    const list = multiclassInfo?.per_class || [];
+    if (list.length === 0) return null;
+    return {
+      backgroundColor: "transparent",
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+      legend: { top: 0, textStyle: { color: "#9fb2d1", fontSize: 11 } },
+      grid: { left: 112, right: 20, top: 32, bottom: 26 },
+      xAxis: {
+        type: "value",
+        max: 100,
+        axisLabel: { color: "#6c82a6", formatter: "{value}%" },
+        splitLine: { lineStyle: { color: "#1f2e4a", type: "dashed" } },
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: list.map((c) => `${c.attack_category} (n=${c.support})`),
+        axisLabel: { color: "#e6eefc", fontSize: 11 },
+      },
+      series: [
+        { name: "Recall", type: "bar", data: list.map((c) => Number(((c.recall || 0) * 100).toFixed(2))), itemStyle: { color: "#38bdf8" } },
+        { name: "F1", type: "bar", data: list.map((c) => Number(((c.f1 || 0) * 100).toFixed(2))), itemStyle: { color: "#22c55e" } },
+      ],
+    };
+  }, [multiclassInfo]);
+
+  const confusionOption = useMemo(() => {
+    const labels = multiclassInfo?.labels || [];
+    const matrix = multiclassInfo?.confusion_matrix || [];
+    if (labels.length === 0 || matrix.length === 0) return null;
+    const data = [];
+    let maxVal = 1;
+    for (let r = 0; r < matrix.length; r += 1) {
+      for (let c = 0; c < matrix[r].length; c += 1) {
+        const val = matrix[r][c];
+        data.push([c, r, val]);
+        if (val > maxVal) maxVal = val;
+      }
+    }
+    return {
+      backgroundColor: "transparent",
+      tooltip: {
+        position: "top",
+        formatter: (p) => `Thật: <b>${labels[p.value[1]]}</b><br/>Dự đoán: <b>${labels[p.value[0]]}</b><br/>Số flow: <b>${formatNumber(p.value[2])}</b>`,
+      },
+      grid: { left: 108, right: 20, top: 14, bottom: 72 },
+      xAxis: { type: "category", data: labels, axisLabel: { color: "#9fb2d1", fontSize: 10, rotate: 28 } },
+      yAxis: { type: "category", data: labels, axisLabel: { color: "#9fb2d1", fontSize: 10 } },
+      visualMap: {
+        min: 0,
+        max: maxVal,
+        orient: "horizontal",
+        left: "center",
+        bottom: 4,
+        textStyle: { color: "#9fb2d1", fontSize: 10 },
+        inRange: { color: ["#14213d", "#0284c7", "#eab308", "#f43f5e"] },
+      },
+      series: [{ type: "heatmap", data, label: { show: labels.length <= 10, color: "#e6eefc", fontSize: 10 } }],
+    };
+  }, [multiclassInfo]);
+
+  const anomalySummary = useMemo(() => {
+    const an =
+      perf.data?.offline_evaluation?.variants?.full?.anomaly ||
+      perf.data?.offline_evaluation?.variants?.no_ttl?.anomaly;
+    return an?.models || null;
+  }, [perf.data]);
+
+  const crossSessionSummary = useMemo(() => {
+    return perf.data?.offline_evaluation?.cross_session_generalization || null;
+  }, [perf.data]);
+
   const alertColumns = useMemo(
     () => [
       {
@@ -194,6 +275,96 @@ export function DetectionPerformancePage({ filters, searchString }) {
             <span className="card-sub">Từ reports/ml_evaluation.json</span>
           </div>
           <EChartBox option={ablationOption} height={290} />
+        </div>
+      )}
+
+      {(perClassOption || confusionOption) && (
+        <div className="grid-2">
+          {perClassOption && (
+            <div className="card">
+              <div className="card-header">
+                <h2 className="card-title">Recall & F1 từng nhóm tấn công ({multiclassInfo?.bestModel})</h2>
+                <span className="card-sub">Macro-F1: {((multiclassInfo?.macro_f1 || 0) * 100).toFixed(2)}%</span>
+              </div>
+              <EChartBox option={perClassOption} height={310} />
+            </div>
+          )}
+          {confusionOption && (
+            <div className="card">
+              <div className="card-header">
+                <h2 className="card-title">Ma trận nhầm lẫn (Confusion Matrix)</h2>
+                <span className="card-sub">Phân loại đa lớp</span>
+              </div>
+              <EChartBox option={confusionOption} height={310} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {(anomalySummary || crossSessionSummary) && (
+        <div className="grid-2">
+          {anomalySummary && (
+            <div className="card">
+              <h2 className="card-title">Lớp 3 — Phát hiện bất thường (Recall tại FPR cố định)</h2>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Model</th>
+                      <th>Target FPR</th>
+                      <th>Recall</th>
+                      <th>FPR thực</th>
+                      <th>PR-AUC</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(anomalySummary).map(([name, m]) => (
+                      <tr key={name}>
+                        <td className="mono">{name}</td>
+                        <td className="mono">{((m.target_fpr || 0) * 100).toFixed(1)}%</td>
+                        <td className="mono" style={{ color: "#38bdf8" }}>{((m.recall || 0) * 100).toFixed(2)}%</td>
+                        <td className="mono">{((m.fpr || 0) * 100).toFixed(2)}%</td>
+                        <td className="mono">{((m.pr_auc || 0) * 100).toFixed(2)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {crossSessionSummary && (
+            <div className="card">
+              <h2 className="card-title">Kiểm thử tổng quát hoá: Train Session 1 → Test Session 2</h2>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Variant</th>
+                      <th>Best Model</th>
+                      <th>Recall</th>
+                      <th>Precision</th>
+                      <th>PR-AUC</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(crossSessionSummary).map(([variant, block]) => {
+                      const best = block?.models?.[block?.best_model];
+                      if (!best) return null;
+                      return (
+                        <tr key={variant}>
+                          <td className="mono">{variant}</td>
+                          <td className="mono">{block.best_model}</td>
+                          <td className="mono" style={{ color: "#38bdf8" }}>{((best.recall || 0) * 100).toFixed(2)}%</td>
+                          <td className="mono">{((best.precision || 0) * 100).toFixed(2)}%</td>
+                          <td className="mono">{((best.pr_auc || 0) * 100).toFixed(2)}%</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

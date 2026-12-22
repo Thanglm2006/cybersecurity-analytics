@@ -73,7 +73,7 @@ def _upsert_model(cursor, bundle: dict) -> int:
               trained_at = now()
         RETURNING model_key
         """,
-        (bundle["name"], bundle["version"], bundle["task"], float(bundle["threshold"])),
+        (bundle["name"], bundle["version"], bundle["task"], float(bundle.get("threshold", 0.5))),
     )
     return int(cursor.fetchone()[0])
 
@@ -100,6 +100,10 @@ def score_to_warehouse(config: MLConfig, variant: str = "full") -> int:
     with psycopg.connect(config.dsn) as conn:
         with conn.cursor() as cur:
             model_key = _upsert_model(cur, binary_bundle)
+            if multiclass_bundle is not None:
+                _upsert_model(cur, multiclass_bundle)
+            if anomaly_bundle is not None:
+                _upsert_model(cur, anomaly_bundle)
             rows = [
                 (
                     int(r.flow_id),

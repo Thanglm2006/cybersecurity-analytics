@@ -33,7 +33,7 @@ def create_app(repository=None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET"],
+        allow_methods=["GET", "PATCH", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
 

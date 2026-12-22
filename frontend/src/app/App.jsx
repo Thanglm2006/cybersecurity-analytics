@@ -4,6 +4,7 @@ import { AppShell } from "../components/AppShell.jsx";
 import { useFilters } from "../hooks/useFilters.js";
 import { AttackInsightsPage } from "../pages/AttackInsightsPage.jsx";
 import { DetectionPerformancePage } from "../pages/DetectionPerformancePage.jsx";
+import { IncidentResponsePage } from "../pages/IncidentResponsePage.jsx";
 import { InvestigationPage } from "../pages/InvestigationPage.jsx";
 import { OverviewPage } from "../pages/OverviewPage.jsx";
 import { SourcesTargetsPage } from "../pages/SourcesTargetsPage.jsx";
@@ -22,6 +23,10 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to={`/overview${searchString}`} replace />} />
         <Route path="/overview" element={<OverviewPage filters={filters} />} />
+        <Route
+          path="/incident-response"
+          element={<IncidentResponsePage filters={filters} searchString={searchString} />}
+        />
         <Route
           path="/attack-insights"
           element={<AttackInsightsPage filters={filters} searchString={searchString} />}

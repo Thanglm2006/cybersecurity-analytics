@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import IPvAnyAddress
 
 from backend.app.api.deps import get_repository, validated_filters
@@ -8,6 +8,8 @@ from backend.app.schemas.common import (
     CategoryCount,
     FilterParams,
     IncidentPage,
+    IncidentStatus,
+    IncidentTriageUpdate,
     InvestigationResponse,
     MitreTacticItem,
     ModelPerformanceResponse,
@@ -15,8 +17,10 @@ from backend.app.schemas.common import (
     NetworkDirectionItem,
     OverviewResponse,
     PeakHoursResponse,
+    PlaybookTier,
     PortEvasionItem,
     ProtocolProfileItem,
+    ResponseIncidentPage,
     SocRuleSummary,
     SourceTargetItem,
     SourcesTargetsSummary,
@@ -24,6 +28,57 @@ from backend.app.schemas.common import (
     SystemTimelineResponse,
     TimelinePoint,
 )
+
+PLAYBOOK_TIERS = [
+    {
+        "severity": 4,
+        "label": "Critical",
+        "categories": ["Worms", "Backdoors", "Shellcode"],
+        "summary_action": "Cô lập máy đích, điều tra ngay",
+        "steps": [
+            "Cô lập ngay host đích khỏi VLAN/mạng nội bộ (giữ kết nối forensic nếu cần).",
+            "Chặn IP nguồn (và dải C2 liên quan) trên firewall biên / EDR.",
+            "Thu thập process list, socket mở, persistence keys và hash file khả nghi.",
+            "Quét toàn bộ host lân cận cùng subnet tìm dấu hiệu lây lan ngang (Worms/Backdoors).",
+            "Chỉ mở lại máy sau khi xác nhận sạch mã độc và vá lỗ hổng gốc.",
+        ],
+    },
+    {
+        "severity": 3,
+        "label": "High",
+        "categories": ["Exploits", "DoS"],
+        "summary_action": "Chặn nguồn, kiểm tra bản vá, giới hạn tốc độ",
+        "steps": [
+            "Áp rule chặn tạm thời hoặc rate-limit đối với IP nguồn trên firewall/WAF.",
+            "Xác định dịch vụ/cổng đích bị nhắm và đối chiếu CVE/bản vá mới nhất.",
+            "Kiểm tra log ứng dụng/hệ điều hành xem exploit có thực thi thành công hay chưa.",
+            "Giám sát CPU/RAM/băng thông của máy đích trong 24 giờ sau khi giảm thiểu.",
+        ],
+    },
+    {
+        "severity": 2,
+        "label": "Medium",
+        "categories": ["Fuzzers", "Generic"],
+        "summary_action": "Theo dõi, rà soát cấu hình dịch vụ",
+        "steps": [
+            "Tăng mức logging cho dịch vụ đích và đưa IP nguồn vào danh sách theo dõi.",
+            "Rà soát cấu hình dịch vụ, tắt các phương thức/cổng không cần thiết.",
+            "Kiểm tra xem lưu lượng có chuyển thành hành vi khai thác (Exploits/S3) không.",
+            "Cập nhật chữ ký IDS/ngưỡng cảnh báo nếu phát hiện mẫu lặp mới.",
+        ],
+    },
+    {
+        "severity": 1,
+        "label": "Low",
+        "categories": ["Reconnaissance", "Analysis"],
+        "summary_action": "Ghi nhận, đưa vào danh sách giám sát",
+        "steps": [
+            "Ghi nhận IP nguồn vào watchlist theo dõi hành vi tiếp diễn.",
+            "Đảm bảo các cổng không dùng đã được đóng và ẩn banner phiên bản dịch vụ.",
+            "Tương quan lại nếu nguồn này chạm thêm tactic MITRE khác (kill-chain).",
+        ],
+    },
+]
 
 router = APIRouter(prefix="/api/v1")
 
@@ -120,3 +175,27 @@ async def security_system_timeline(
     repository: Repository = Depends(get_repository),
 ):
     return await repository.system_timeline(str(ip), filters)
+
+
+@router.get("/response/playbook", response_model=list[PlaybookTier])
+async def response_playbook():
+    return PLAYBOOK_TIERS
+
+
+@router.get("/response/incidents", response_model=ResponseIncidentPage)
+async def response_incidents(
+    status: IncidentStatus | None = None,
+    asset_weight: float = Query(default=1.0, ge=0.5, le=5.0),
+    filters: FilterParams = Depends(validated_filters),
+    repository: Repository = Depends(get_repository),
+):
+    return await repository.response_incidents(filters, status=status, asset_weight=asset_weight)
+
+
+@router.patch("/response/incidents/{incident_key}")
+async def update_incident_triage(
+    incident_key: str,
+    payload: IncidentTriageUpdate,
+    repository: Repository = Depends(get_repository),
+):
+    return await repository.update_incident_triage(incident_key, payload)
