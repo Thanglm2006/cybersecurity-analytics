@@ -140,14 +140,14 @@ echo $! > "$LOG_DIR/backend.pid"
 
 (
   cd frontend
-  nohup npm run dev -- --host 0.0.0.0 --port 5200 \
+  nohup ./node_modules/.bin/vite --host 0.0.0.0 --port 5200 \
     > "$LOG_DIR/frontend.log" 2>&1 &
   echo $! > "$LOG_DIR/frontend.pid"
 )
 
 (
   cd frontend-design
-  nohup npm run dev -- --host 0.0.0.0 --port 5201 \
+  nohup ./node_modules/.bin/vite --host 0.0.0.0 --port 5201 \
     > "$LOG_DIR/design.log" 2>&1 &
   echo $! > "$LOG_DIR/design.pid"
 )

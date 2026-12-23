@@ -17,4 +17,9 @@ for name in backend frontend design; do
   fi
 done
 
+# Kill any orphaned child vite/uvicorn processes left over from npm subshells
+pkill -f "vite.*--port 5200" 2>/dev/null || true
+pkill -f "vite.*--port 5201" 2>/dev/null || true
+pkill -f "uvicorn.*--port 8091" 2>/dev/null || true
+
 echo "Done. (PostgreSQL container left running; stop with: docker compose -f infra/docker-compose.yml down)"

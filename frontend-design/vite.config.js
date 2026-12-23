@@ -5,11 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5201,
-    allowedHosts: [
-      "dw-design.caelestial.cv",
-      "dw.caelestial.cv",
-      "localhost",
-      "127.0.0.1",
-    ],
+    strictPort: true,
+    allowedHosts: true,
   },
 });
