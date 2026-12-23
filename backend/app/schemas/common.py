@@ -363,3 +363,75 @@ class IncidentTriageUpdate(BaseModel):
     asset_weight: float = Field(default=1.0, ge=0.5, le=5.0)
     assigned_to: str | None = Field(default=None, max_length=64)
     notes: str | None = Field(default=None, max_length=500)
+
+
+class OlapRollupRow(BaseModel):
+    rollup_level: str
+    capture_session: int | None = None
+    full_date: str | None = None
+    hour_utc: int | None = None
+    total_flows: int
+    attack_flows: int
+    attack_rate_pct: float
+    total_bytes: int
+
+
+class OlapDrilldownRow(BaseModel):
+    level: str
+    key: str
+    label: str
+    total_flows: int
+    attack_flows: int
+    attack_rate_pct: float
+    share_pct: float
+    total_bytes: int
+
+
+class OlapDrilldownResponse(BaseModel):
+    level: str
+    next_level: str | None = None
+    filters_applied: dict[str, str]
+    items: list[OlapDrilldownRow]
+
+
+class OlapSliceRow(BaseModel):
+    breakdown_key: str
+    flow_count: int
+    attack_flows: int
+    attack_rate_pct: float
+    total_bytes: int
+
+
+class OlapSliceResponse(BaseModel):
+    dimension: str
+    value: str
+    breakdown_by: str
+    total_flows: int
+    total_attacks: int
+    items: list[OlapSliceRow]
+
+
+class OlapDiceRow(BaseModel):
+    capture_session: int
+    proto: str
+    service: str
+    attack_cat: str
+    severity: int
+    flow_count: int
+    attack_flows: int
+    total_bytes: int
+
+
+class OlapDiceResponse(BaseModel):
+    total_flows: int
+    total_attacks: int
+    attack_rate_pct: float
+    items: list[OlapDiceRow]
+
+
+class OlapAnalyticsResponse(BaseModel):
+    top_categories_by_session: list[dict]
+    hourly_growth: list[dict]
+    pareto_attackers: list[dict]
+    host_quartiles: list[dict]
+    service_vs_global: list[dict]

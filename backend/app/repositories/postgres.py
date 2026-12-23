@@ -808,3 +808,292 @@ class PostgresRepository:
                 payload.notes,
             ],
         )
+
+    async def olap_rollup(self):
+        return await self._fetch(
+            """
+            SELECT CASE
+                     WHEN GROUPING(capture_session) = 1 THEN 'GRAND_TOTAL'
+                     WHEN GROUPING(full_date) = 1 THEN 'SESSION_SUBTOTAL'
+                     WHEN GROUPING(hour_utc) = 1 THEN 'DATE_SUBTOTAL'
+                     ELSE 'HOUR_DETAIL'
+                   END AS rollup_level,
+                   capture_session,
+                   full_date::text AS full_date,
+                   hour_utc,
+                   sum(flow_count)::bigint AS total_flows,
+                   sum(attack_flows)::bigint AS attack_flows,
+                   round((sum(attack_flows)::numeric / nullif(sum(flow_count), 0) * 100), 2)::double precision AS attack_rate_pct,
+                   sum(total_bytes)::bigint AS total_bytes
+            FROM mart.mv_olap_cube
+            GROUP BY ROLLUP (capture_session, full_date, hour_utc)
+            ORDER BY GROUPING(capture_session) ASC, capture_session NULLS LAST,
+                     GROUPING(full_date) ASC, full_date NULLS LAST,
+                     GROUPING(hour_utc) ASC, hour_utc NULLS LAST
+            """
+        )
+
+    async def olap_drilldown(
+        self,
+        *,
+        level: str,
+        session: int | None,
+        full_date: str | None,
+        hour_utc: int | None,
+        attack_cat: str | None,
+    ):
+        hierarchy = ["capture_session", "full_date", "hour_utc", "attack_cat", "service"]
+        col_map = {
+            "capture_session": ("capture_session::text", "'Session ' || capture_session::text"),
+            "full_date": ("full_date::text", "full_date::text"),
+            "hour_utc": ("hour_utc::text", "lpad(hour_utc::text, 2, '0') || ':00 UTC'"),
+            "attack_cat": ("attack_cat", "attack_cat"),
+            "service": ("service", "service"),
+        }
+        key_expr, label_expr = col_map[level]
+        clauses: list[str] = []
+        params: list[Any] = []
+        applied: dict[str, str] = {}
+
+        if session is not None and level != "capture_session":
+            clauses.append("capture_session = %s")
+            params.append(session)
+            applied["capture_session"] = str(session)
+        if full_date is not None and level in {"hour_utc", "attack_cat", "service"}:
+            clauses.append("full_date = %s::date")
+            params.append(full_date)
+            applied["full_date"] = full_date
+        if hour_utc is not None and level in {"attack_cat", "service"}:
+            clauses.append("hour_utc = %s")
+            params.append(hour_utc)
+            applied["hour_utc"] = str(hour_utc)
+        if attack_cat is not None and level == "service":
+            clauses.append("attack_cat = %s")
+            params.append(attack_cat)
+            applied["attack_cat"] = attack_cat
+
+        where = " AND ".join(clauses) or "TRUE"
+        rows = await self._fetch(
+            f"""
+            SELECT %s AS level,
+                   {key_expr} AS key,
+                   {label_expr} AS label,
+                   sum(flow_count)::bigint AS total_flows,
+                   sum(attack_flows)::bigint AS attack_flows,
+                   round((sum(attack_flows)::numeric / nullif(sum(flow_count), 0) * 100), 2)::double precision AS attack_rate_pct,
+                   round((sum(flow_count)::numeric / nullif(SUM(sum(flow_count)) OVER (), 0) * 100), 2)::double precision AS share_pct,
+                   sum(total_bytes)::bigint AS total_bytes
+            FROM mart.mv_olap_cube
+            WHERE {where}
+            GROUP BY {key_expr}, {label_expr}
+            ORDER BY attack_flows DESC, total_flows DESC
+            LIMIT 50
+            """,
+            [level, *params],
+        )
+        idx = hierarchy.index(level)
+        next_level = hierarchy[idx + 1] if idx + 1 < len(hierarchy) else None
+        return {
+            "level": level,
+            "next_level": next_level,
+            "filters_applied": applied,
+            "items": rows,
+        }
+
+    async def olap_slice(self, *, dimension: str, value: str, breakdown_by: str):
+        allowed = {
+            "capture_session": "capture_session::text",
+            "proto": "proto",
+            "service": "service",
+            "attack_cat": "attack_cat",
+            "tactic": "tactic",
+            "severity": "severity::text",
+        }
+        dim_expr = allowed[dimension]
+        brk_expr = allowed[breakdown_by]
+        rows = await self._fetch(
+            f"""
+            SELECT {brk_expr} AS breakdown_key,
+                   sum(flow_count)::bigint AS flow_count,
+                   sum(attack_flows)::bigint AS attack_flows,
+                   round((sum(attack_flows)::numeric / nullif(sum(flow_count), 0) * 100), 2)::double precision AS attack_rate_pct,
+                   sum(total_bytes)::bigint AS total_bytes
+            FROM mart.mv_olap_cube
+            WHERE {dim_expr} = %s
+            GROUP BY {brk_expr}
+            ORDER BY attack_flows DESC, flow_count DESC
+            LIMIT 30
+            """,
+            [value],
+        )
+        total_flows = sum(int(r["flow_count"]) for r in rows)
+        total_attacks = sum(int(r["attack_flows"]) for r in rows)
+        return {
+            "dimension": dimension,
+            "value": value,
+            "breakdown_by": breakdown_by,
+            "total_flows": total_flows,
+            "total_attacks": total_attacks,
+            "items": rows,
+        }
+
+    async def olap_dice(
+        self,
+        *,
+        sessions: list[int] | None,
+        protos: list[str] | None,
+        services: list[str] | None,
+        severities: list[int] | None,
+        categories: list[str] | None,
+        hour_min: int,
+        hour_max: int,
+        limit: int,
+    ):
+        clauses = ["hour_utc BETWEEN %s AND %s"]
+        params: list[Any] = [hour_min, hour_max]
+        if sessions:
+            clauses.append("capture_session = ANY(%s)")
+            params.append(sessions)
+        if protos:
+            clauses.append("proto = ANY(%s)")
+            params.append([p.lower() for p in protos])
+        if services:
+            clauses.append("service = ANY(%s)")
+            params.append([s.lower() for s in services])
+        if severities:
+            clauses.append("severity = ANY(%s)")
+            params.append(severities)
+        if categories:
+            clauses.append("attack_cat = ANY(%s)")
+            params.append(categories)
+        where = " AND ".join(clauses)
+
+        summary = await self._fetch(
+            f"""
+            SELECT coalesce(sum(flow_count), 0)::bigint AS total_flows,
+                   coalesce(sum(attack_flows), 0)::bigint AS total_attacks
+            FROM mart.mv_olap_cube
+            WHERE {where}
+            """,
+            params,
+        )
+        rows = await self._fetch(
+            f"""
+            SELECT capture_session, proto, service, attack_cat, severity,
+                   sum(flow_count)::bigint AS flow_count,
+                   sum(attack_flows)::bigint AS attack_flows,
+                   sum(total_bytes)::bigint AS total_bytes
+            FROM mart.mv_olap_cube
+            WHERE {where}
+            GROUP BY capture_session, proto, service, attack_cat, severity
+            ORDER BY attack_flows DESC, flow_count DESC
+            LIMIT %s
+            """,
+            [*params, min(limit, 200)],
+        )
+        tf = int(summary[0]["total_flows"]) if summary else 0
+        ta = int(summary[0]["total_attacks"]) if summary else 0
+        return {
+            "total_flows": tf,
+            "total_attacks": ta,
+            "attack_rate_pct": round((ta / tf * 100.0), 2) if tf else 0.0,
+            "items": rows,
+        }
+
+    async def olap_analytics(self):
+        top_cats = await self._fetch(
+            """
+            WITH ranked AS (
+              SELECT capture_session,
+                     attack_cat,
+                     severity,
+                     sum(attack_flows)::int AS attack_flows,
+                     round((sum(attack_flows)::numeric / nullif(sum(sum(attack_flows)) OVER (PARTITION BY capture_session), 0) * 100), 2)::double precision AS share_pct,
+                     ROW_NUMBER() OVER (PARTITION BY capture_session ORDER BY sum(attack_flows) DESC) AS rn,
+                     DENSE_RANK() OVER (PARTITION BY capture_session ORDER BY sum(attack_flows) DESC) AS rank_in_session
+              FROM mart.mv_olap_cube
+              WHERE is_attack = 1
+              GROUP BY capture_session, attack_cat, severity
+            )
+            SELECT capture_session, rank_in_session, attack_cat, severity, attack_flows, share_pct
+            FROM ranked
+            WHERE rn <= 3
+            ORDER BY capture_session, rank_in_session
+            """
+        )
+        hourly_growth = await self._fetch(
+            """
+            WITH hourly AS (
+              SELECT capture_session, full_date, hour_utc,
+                     sum(flow_count)::int AS total_flows,
+                     sum(attack_flows)::int AS attack_flows
+              FROM mart.mv_olap_cube
+              GROUP BY capture_session, full_date, hour_utc
+            )
+            SELECT capture_session,
+                   full_date::text AS full_date,
+                   hour_utc,
+                   total_flows,
+                   attack_flows,
+                   LAG(attack_flows) OVER (PARTITION BY capture_session ORDER BY full_date, hour_utc) AS prev_hour_attacks,
+                   round(((attack_flows - LAG(attack_flows) OVER (PARTITION BY capture_session ORDER BY full_date, hour_utc))::numeric
+                     / nullif(LAG(attack_flows) OVER (PARTITION BY capture_session ORDER BY full_date, hour_utc), 0) * 100), 2)::double precision AS growth_pct,
+                   SUM(attack_flows) OVER (PARTITION BY capture_session ORDER BY full_date, hour_utc ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)::int AS cumulative_attacks,
+                   round(AVG(attack_flows) OVER (PARTITION BY capture_session ORDER BY full_date, hour_utc ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)::numeric, 1)::double precision AS moving_avg_3h
+            FROM hourly
+            ORDER BY capture_session, full_date, hour_utc
+            """
+        )
+        pareto = await self._fetch(
+            """
+            WITH base AS (
+              SELECT src_ip, attack_flows, category_count AS attack_types
+              FROM mart.mv_multi_stage_attackers
+            ),
+            calc AS (
+              SELECT src_ip, attack_flows, attack_types,
+                     round((attack_flows::numeric / nullif(SUM(attack_flows) OVER (), 0) * 100), 2)::double precision AS share_pct,
+                     round((SUM(attack_flows) OVER (ORDER BY attack_flows DESC, src_ip)::numeric / nullif(SUM(attack_flows) OVER (), 0) * 100), 2)::double precision AS cumulative_pct
+              FROM base
+            )
+            SELECT src_ip, attack_flows, attack_types, share_pct, cumulative_pct,
+                   CASE WHEN cumulative_pct <= 80.0 THEN 'Top 80%' ELSE 'Long Tail' END AS pareto_group
+            FROM calc
+            ORDER BY attack_flows DESC
+            LIMIT 15
+            """
+        )
+        quartiles = await self._fetch(
+            """
+            SELECT dst_ip, attack_flows, attack_types, unique_attackers, max_severity,
+                   NTILE(4) OVER (ORDER BY attack_flows DESC) AS risk_quartile,
+                   round((PERCENT_RANK() OVER (ORDER BY attack_flows ASC) * 100)::numeric, 2)::double precision AS percentile_rank
+            FROM mart.mv_system_attack_profile
+            ORDER BY attack_flows DESC
+            LIMIT 20
+            """
+        )
+        svc_vs_global = await self._fetch(
+            """
+            WITH service_rates AS (
+              SELECT service,
+                     sum(flow_count)::int AS total_flows,
+                     sum(attack_flows)::int AS attack_flows,
+                     round((sum(attack_flows)::numeric / nullif(sum(flow_count), 0) * 100), 2)::double precision AS attack_rate_pct
+              FROM mart.mv_olap_cube
+              GROUP BY service
+            )
+            SELECT service, total_flows, attack_flows, attack_rate_pct,
+                   round((AVG(attack_rate_pct) OVER ())::numeric, 2)::double precision AS global_avg_rate_pct,
+                   round((attack_rate_pct - AVG(attack_rate_pct) OVER ())::numeric, 2)::double precision AS diff_from_avg_pct
+            FROM service_rates
+            ORDER BY attack_rate_pct DESC
+            """
+        )
+        return {
+            "top_categories_by_session": top_cats,
+            "hourly_growth": hourly_growth,
+            "pareto_attackers": pareto,
+            "host_quartiles": quartiles,
+            "service_vs_global": svc_vs_global,
+        }

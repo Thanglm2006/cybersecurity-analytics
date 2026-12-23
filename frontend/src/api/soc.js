@@ -8,6 +8,11 @@ import {
   ModelPerformanceSchema,
   MultiStageListSchema,
   NetworkPostureSchema,
+  OlapAnalyticsSchema,
+  OlapDiceSchema,
+  OlapDrilldownSchema,
+  OlapRollupSchema,
+  OlapSliceSchema,
   OverviewSchema,
   PeakHoursSchema,
   PlaybookListSchema,
@@ -168,4 +173,29 @@ export async function fetchResponseIncidents(filters, { status = "", assetWeight
 export async function patchIncidentTriage(incidentKey, payload) {
   const { data } = await apiClient.patch(`/api/v1/response/incidents/${encodeURIComponent(incidentKey)}`, payload);
   return data;
+}
+
+export async function fetchOlapRollup() {
+  const { data } = await apiClient.get("/api/v1/olap/rollup");
+  return OlapRollupSchema.parse(data);
+}
+
+export async function fetchOlapDrilldown(params) {
+  const { data } = await apiClient.get("/api/v1/olap/drilldown", { params: buildQueryParams(params) });
+  return OlapDrilldownSchema.parse(data);
+}
+
+export async function fetchOlapSlice(params) {
+  const { data } = await apiClient.get("/api/v1/olap/slice", { params: buildQueryParams(params) });
+  return OlapSliceSchema.parse(data);
+}
+
+export async function fetchOlapDice(params) {
+  const { data } = await apiClient.get("/api/v1/olap/dice", { params: buildQueryParams(params) });
+  return OlapDiceSchema.parse(data);
+}
+
+export async function fetchOlapAnalytics() {
+  const { data } = await apiClient.get("/api/v1/olap/analytics");
+  return OlapAnalyticsSchema.parse(data);
 }

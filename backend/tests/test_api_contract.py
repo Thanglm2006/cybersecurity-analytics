@@ -46,6 +46,11 @@ def test_all_read_routes_return_contracts(client):
     )
     assert patched.status_code == 200
     assert patched.json()["status"] == "contained"
+    assert client.get("/api/v1/olap/rollup").json()[0]["rollup_level"] == "GRAND_TOTAL"
+    assert client.get("/api/v1/olap/drilldown?level=capture_session").json()["next_level"] == "full_date"
+    assert client.get("/api/v1/olap/slice?dimension=capture_session&value=2&breakdown_by=attack_cat").json()["total_flows"] == 10
+    assert client.get("/api/v1/olap/dice?sessions=1,2&protos=tcp&severities=3,4").json()["total_attacks"] == 2
+    assert len(client.get("/api/v1/olap/analytics").json()["pareto_attackers"]) == 1
 
 
 def test_invalid_filter_is_rejected(client):

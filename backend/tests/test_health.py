@@ -29,5 +29,10 @@ def test_openapi_contains_versioned_routes(client):
         "/api/v1/response/playbook",
         "/api/v1/response/incidents",
         "/api/v1/response/incidents/{incident_key}",
+        "/api/v1/olap/rollup",
+        "/api/v1/olap/drilldown",
+        "/api/v1/olap/slice",
+        "/api/v1/olap/dice",
+        "/api/v1/olap/analytics",
     ):
         assert path in document["paths"]

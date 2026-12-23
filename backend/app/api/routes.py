@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 from pydantic import IPvAnyAddress
 
@@ -15,6 +17,11 @@ from backend.app.schemas.common import (
     ModelPerformanceResponse,
     MultiStageAttacker,
     NetworkDirectionItem,
+    OlapAnalyticsResponse,
+    OlapDiceResponse,
+    OlapDrilldownResponse,
+    OlapRollupRow,
+    OlapSliceResponse,
     OverviewResponse,
     PeakHoursResponse,
     PlaybookTier,
@@ -199,3 +206,70 @@ async def update_incident_triage(
     repository: Repository = Depends(get_repository),
 ):
     return await repository.update_incident_triage(incident_key, payload)
+
+
+@router.get("/olap/rollup", response_model=list[OlapRollupRow])
+async def olap_rollup(repository: Repository = Depends(get_repository)):
+    return await repository.olap_rollup()
+
+
+@router.get("/olap/drilldown", response_model=OlapDrilldownResponse)
+async def olap_drilldown(
+    level: Literal["capture_session", "full_date", "hour_utc", "attack_cat", "service"] = "capture_session",
+    capture_session: int | None = Query(default=None, ge=1, le=2),
+    full_date: str | None = None,
+    hour_utc: int | None = Query(default=None, ge=0, le=23),
+    attack_cat: str | None = None,
+    repository: Repository = Depends(get_repository),
+):
+    return await repository.olap_drilldown(
+        level=level,
+        session=capture_session,
+        full_date=full_date,
+        hour_utc=hour_utc,
+        attack_cat=attack_cat,
+    )
+
+
+@router.get("/olap/slice", response_model=OlapSliceResponse)
+async def olap_slice(
+    dimension: Literal["capture_session", "proto", "service", "attack_cat", "tactic", "severity"] = "capture_session",
+    value: str = Query(default="2", min_length=1, max_length=60),
+    breakdown_by: Literal["capture_session", "proto", "service", "attack_cat", "tactic", "severity"] = "attack_cat",
+    repository: Repository = Depends(get_repository),
+):
+    return await repository.olap_slice(dimension=dimension, value=value, breakdown_by=breakdown_by)
+
+
+@router.get("/olap/dice", response_model=OlapDiceResponse)
+async def olap_dice(
+    sessions: str | None = Query(default=None, description="Comma-separated sessions, e.g. 1,2"),
+    protos: str | None = Query(default=None, description="Comma-separated protocols, e.g. tcp,udp"),
+    services: str | None = Query(default=None, description="Comma-separated services"),
+    severities: str | None = Query(default=None, description="Comma-separated severities, e.g. 3,4"),
+    categories: str | None = Query(default=None, description="Comma-separated attack categories"),
+    hour_min: int = Query(default=0, ge=0, le=23),
+    hour_max: int = Query(default=23, ge=0, le=23),
+    limit: int = Query(default=50, ge=1, le=200),
+    repository: Repository = Depends(get_repository),
+):
+    session_list = [int(x) for x in sessions.split(",") if x.strip().isdigit()] if sessions else None
+    proto_list = [x.strip() for x in protos.split(",") if x.strip()] if protos else None
+    service_list = [x.strip() for x in services.split(",") if x.strip()] if services else None
+    sev_list = [int(x) for x in severities.split(",") if x.strip().isdigit()] if severities else None
+    cat_list = [x.strip() for x in categories.split(",") if x.strip()] if categories else None
+    return await repository.olap_dice(
+        sessions=session_list,
+        protos=proto_list,
+        services=service_list,
+        severities=sev_list,
+        categories=cat_list,
+        hour_min=hour_min,
+        hour_max=hour_max,
+        limit=limit,
+    )
+
+
+@router.get("/olap/analytics", response_model=OlapAnalyticsResponse)
+async def olap_analytics(repository: Repository = Depends(get_repository)):
+    return await repository.olap_analytics()

@@ -92,6 +92,8 @@ fi
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/04_mart.sql >/dev/null
 echo "    Building deep security analytics materialized views..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/07_deep_security_mart.sql >/dev/null
+echo "    Building OLAP cube materialized view..."
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/09_olap_and_analytics.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/05_readonly_role.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/08_incident_response.sql >/dev/null
 echo "    Loading reference attack events (UNSW-NB15_LIST_EVENTS.csv)..."

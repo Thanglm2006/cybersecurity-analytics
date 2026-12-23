@@ -354,3 +354,77 @@ export const ResponseIncidentPageSchema = z.object({
   limit: z.number(),
   offset: z.number(),
 });
+
+export const OlapRollupSchema = z.array(
+  z.object({
+    rollup_level: z.string(),
+    capture_session: z.number().nullable().optional(),
+    full_date: z.string().nullable().optional(),
+    hour_utc: z.number().nullable().optional(),
+    total_flows: z.number(),
+    attack_flows: z.number(),
+    attack_rate_pct: z.number(),
+    total_bytes: z.number(),
+  })
+);
+
+export const OlapDrilldownSchema = z.object({
+  level: z.string(),
+  next_level: z.string().nullable().optional(),
+  filters_applied: z.record(z.string()),
+  items: z.array(
+    z.object({
+      level: z.string(),
+      key: z.string(),
+      label: z.string(),
+      total_flows: z.number(),
+      attack_flows: z.number(),
+      attack_rate_pct: z.number(),
+      share_pct: z.number(),
+      total_bytes: z.number(),
+    })
+  ),
+});
+
+export const OlapSliceSchema = z.object({
+  dimension: z.string(),
+  value: z.string(),
+  breakdown_by: z.string(),
+  total_flows: z.number(),
+  total_attacks: z.number(),
+  items: z.array(
+    z.object({
+      breakdown_key: z.string(),
+      flow_count: z.number(),
+      attack_flows: z.number(),
+      attack_rate_pct: z.number(),
+      total_bytes: z.number(),
+    })
+  ),
+});
+
+export const OlapDiceSchema = z.object({
+  total_flows: z.number(),
+  total_attacks: z.number(),
+  attack_rate_pct: z.number(),
+  items: z.array(
+    z.object({
+      capture_session: z.number(),
+      proto: z.string(),
+      service: z.string(),
+      attack_cat: z.string(),
+      severity: z.number(),
+      flow_count: z.number(),
+      attack_flows: z.number(),
+      total_bytes: z.number(),
+    })
+  ),
+});
+
+export const OlapAnalyticsSchema = z.object({
+  top_categories_by_session: z.array(z.record(z.any())),
+  hourly_growth: z.array(z.record(z.any())),
+  pareto_attackers: z.array(z.record(z.any())),
+  host_quartiles: z.array(z.record(z.any())),
+  service_vs_global: z.array(z.record(z.any())),
+});

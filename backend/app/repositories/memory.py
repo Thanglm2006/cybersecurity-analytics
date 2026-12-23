@@ -302,3 +302,64 @@ class InMemoryRepository:
             "notes": payload.notes,
             "updated_at": "2026-12-23T00:00:00Z",
         }
+
+    async def olap_rollup(self):
+        return [
+            {"rollup_level": "GRAND_TOTAL", "capture_session": None, "full_date": None, "hour_utc": None, "total_flows": 10, "attack_flows": 3, "attack_rate_pct": 30.0, "total_bytes": 12000},
+            {"rollup_level": "SESSION_SUBTOTAL", "capture_session": 1, "full_date": None, "hour_utc": None, "total_flows": 6, "attack_flows": 2, "attack_rate_pct": 33.33, "total_bytes": 7000},
+            {"rollup_level": "DATE_SUBTOTAL", "capture_session": 1, "full_date": "2015-01-22", "hour_utc": None, "total_flows": 6, "attack_flows": 2, "attack_rate_pct": 33.33, "total_bytes": 7000},
+            {"rollup_level": "HOUR_DETAIL", "capture_session": 1, "full_date": "2015-01-22", "hour_utc": 12, "total_flows": 6, "attack_flows": 2, "attack_rate_pct": 33.33, "total_bytes": 7000},
+        ]
+
+    async def olap_drilldown(self, *, level: str, session: int | None, full_date: str | None, hour_utc: int | None, attack_cat: str | None):
+        hierarchy = ["capture_session", "full_date", "hour_utc", "attack_cat", "service"]
+        idx = hierarchy.index(level)
+        return {
+            "level": level,
+            "next_level": hierarchy[idx + 1] if idx + 1 < len(hierarchy) else None,
+            "filters_applied": {},
+            "items": [
+                {"level": level, "key": "1", "label": "Session 1", "total_flows": 6, "attack_flows": 2, "attack_rate_pct": 33.33, "share_pct": 60.0, "total_bytes": 7000}
+            ],
+        }
+
+    async def olap_slice(self, *, dimension: str, value: str, breakdown_by: str):
+        return {
+            "dimension": dimension,
+            "value": value,
+            "breakdown_by": breakdown_by,
+            "total_flows": 10,
+            "total_attacks": 3,
+            "items": [
+                {"breakdown_key": "tcp", "flow_count": 7, "attack_flows": 2, "attack_rate_pct": 28.57, "total_bytes": 9000}
+            ],
+        }
+
+    async def olap_dice(self, *, sessions, protos, services, severities, categories, hour_min, hour_max, limit):
+        return {
+            "total_flows": 6,
+            "total_attacks": 2,
+            "attack_rate_pct": 33.33,
+            "items": [
+                {"capture_session": 1, "proto": "tcp", "service": "http", "attack_cat": "Exploits", "severity": 3, "flow_count": 2, "attack_flows": 2, "total_bytes": 4000}
+            ],
+        }
+
+    async def olap_analytics(self):
+        return {
+            "top_categories_by_session": [
+                {"capture_session": 1, "rank_in_session": 1, "attack_cat": "Generic", "severity": 2, "attack_flows": 2, "share_pct": 66.67}
+            ],
+            "hourly_growth": [
+                {"capture_session": 1, "full_date": "2015-01-22", "hour_utc": 12, "total_flows": 6, "attack_flows": 2, "prev_hour_attacks": None, "growth_pct": None, "cumulative_attacks": 2, "moving_avg_3h": 2.0}
+            ],
+            "pareto_attackers": [
+                {"src_ip": "10.0.0.1", "attack_flows": 3, "attack_types": 2, "share_pct": 100.0, "cumulative_pct": 100.0, "pareto_group": "Long Tail"}
+            ],
+            "host_quartiles": [
+                {"dst_ip": "10.0.0.2", "attack_flows": 2, "attack_types": 1, "unique_attackers": 1, "max_severity": 3, "risk_quartile": 1, "percentile_rank": 100.0}
+            ],
+            "service_vs_global": [
+                {"service": "http", "total_flows": 5, "attack_flows": 2, "attack_rate_pct": 40.0, "global_avg_rate_pct": 40.0, "diff_from_avg_pct": 0.0}
+            ],
+        }

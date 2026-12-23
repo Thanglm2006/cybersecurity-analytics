@@ -6,6 +6,7 @@ import { AttackInsightsPage } from "../pages/AttackInsightsPage.jsx";
 import { DetectionPerformancePage } from "../pages/DetectionPerformancePage.jsx";
 import { IncidentResponsePage } from "../pages/IncidentResponsePage.jsx";
 import { InvestigationPage } from "../pages/InvestigationPage.jsx";
+import { OlapAnalyticsPage } from "../pages/OlapAnalyticsPage.jsx";
 import { OverviewPage } from "../pages/OverviewPage.jsx";
 import { SourcesTargetsPage } from "../pages/SourcesTargetsPage.jsx";
 import { ThreatHuntingPage } from "../pages/ThreatHuntingPage.jsx";
@@ -35,6 +36,7 @@ export default function App() {
           path="/threat-hunting"
           element={<ThreatHuntingPage filters={filters} searchString={searchString} />}
         />
+        <Route path="/olap" element={<OlapAnalyticsPage />} />
         <Route
           path="/sources-targets"
           element={<SourcesTargetsPage filters={filters} searchString={searchString} />}
