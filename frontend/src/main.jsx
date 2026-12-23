@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import App from "./app/App.jsx";
-import "./styles/tokens.css";
+import "./styles/dashboard-tokens.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {

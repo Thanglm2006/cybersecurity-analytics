@@ -7,5 +7,8 @@ export default defineConfig({
     port: 5201,
     strictPort: true,
     allowedHosts: true,
+    headers: {
+      "Cache-Control": "no-store",
+    },
   },
 });
