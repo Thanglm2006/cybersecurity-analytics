@@ -69,7 +69,6 @@ const PAGES = [
   { id: "schema", label: "1. Schema (Star)", icon: Database },
   { id: "etl", label: "2. Pipeline ETL", icon: GitBranch },
   { id: "domains", label: "3. Miền phân tích", icon: Compass },
-  { id: "sql", label: "4. Lệnh SQL & Giải thích", icon: Code2 },
 ];
 
 export default function App() {
@@ -362,77 +361,76 @@ export default function App() {
           <>
             <div className="page-header">
               <h1>3. Hệ thống trả lời những câu hỏi nào?</h1>
-              <p>5 thẻ miền phân tích cốt lõi — bấm <strong>Xem trên dashboard</strong> để mở đúng trang tương ứng trên Dashboard chính.</p>
-            </div>
-
-            <div className="domain-grid">
-              {ANALYSIS_DOMAINS.map((d) => (
-                <article key={d.route} className="domain-card">
-                  <div className="domain-code">{d.code}</div>
-                  <h3>{d.title}</h3>
-                  <div className="domain-question">{d.question}</div>
-                  <p className="domain-desc">{d.desc}</p>
-                  <div className="domain-tables">{d.tables}</div>
-                  <a className="btn btn-primary" href={`${DASHBOARD_URL}${d.route}`} target="_blank" rel="noreferrer">
-                    Xem trên dashboard <ExternalLink size={13} />
-                  </a>
-                </article>
-              ))}
-            </div>
-          </>
-        )}
-
-        {page === "sql" && (
-          <>
-            <div className="page-header">
-              <h1>4. Lệnh SQL phân tích &amp; Giải thích</h1>
               <p>
-                Mọi số liệu trên Dashboard chính đều được tính trực tiếp bằng truy vấn SQL trên PostgreSQL (không ghi cứng số liệu). Dưới đây là từng lệnh SQL và lý do chọn kỹ thuật tương ứng.
+                5 miền phân tích cốt lõi — mỗi miền kèm sẵn <strong>lệnh SQL thực thi</strong>, <strong>giải thích kỹ thuật</strong> và nút mở trực tiếp trên Dashboard chính.
               </p>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {SQL_EXPLANATIONS.map((item) => (
-                <article key={item.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <div>
-                      <span className="detail-badge dim" style={{ marginRight: 8 }}>{item.source}</span>
-                      <strong style={{ fontSize: 15.5 }}>{item.title}</strong>
-                    </div>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button type="button" className="btn" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => copySql(item.id, item.sql)}>
-                        {copiedId === item.id ? <Check size={13} color="#4ade80" /> : <Copy size={13} />}
-                        {copiedId === item.id ? "Đã copy" : "Copy SQL"}
-                      </button>
-                      <a className="btn btn-primary" style={{ padding: "5px 10px", fontSize: 12 }} href={`${DASHBOARD_URL}${item.route}`} target="_blank" rel="noreferrer">
-                        Mở kết quả live <ExternalLink size={12} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {ANALYSIS_DOMAINS.map((d) => {
+                const sqlItems = SQL_EXPLANATIONS.filter((q) => q.route === d.route);
+                return (
+                  <article key={d.route} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+                      <div style={{ flex: 1, minWidth: 260 }}>
+                        <div className="domain-code">{d.code} · <span className="mono" style={{ color: "var(--text-muted)" }}>{d.tables}</span></div>
+                        <h3 style={{ margin: "4px 0 4px", fontSize: 18 }}>{d.title}</h3>
+                        <div className="domain-question">{d.question}</div>
+                        <p className="domain-desc" style={{ marginTop: 4 }}>{d.desc}</p>
+                      </div>
+                      <a className="btn btn-primary" href={`${DASHBOARD_URL}${d.route}`} target="_blank" rel="noreferrer">
+                        Xem trên dashboard <ExternalLink size={13} />
                       </a>
                     </div>
-                  </div>
-                  <div style={{ fontSize: 13 }}>
-                    <strong style={{ color: "#38bdf8" }}>Câu hỏi:</strong> {item.question}
-                  </div>
-                  <div style={{ fontSize: 13, color: "var(--text-sec)" }}>
-                    <strong style={{ color: "#eab308" }}>Giải thích kỹ thuật:</strong> {item.why}
-                  </div>
-                  <pre
-                    className="mono"
-                    style={{
-                      margin: 0,
-                      padding: "12px 14px",
-                      borderRadius: 8,
-                      background: "var(--bg)",
-                      border: "1px solid var(--border)",
-                      color: "#7dd3fc",
-                      fontSize: 12,
-                      overflowX: "auto",
-                      lineHeight: 1.55,
-                    }}
-                  >
-                    {item.sql}
-                  </pre>
-                </article>
-              ))}
+
+                    {sqlItems.map((item) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          background: "var(--bg)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 10,
+                          padding: "12px 14px",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <Code2 size={14} color="#38bdf8" />
+                            <strong style={{ fontSize: 13.5 }}>{item.title}</strong>
+                            <span className="detail-badge dim">{item.source}</span>
+                          </div>
+                          <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => copySql(item.id, item.sql)}>
+                            {copiedId === item.id ? <Check size={13} color="#4ade80" /> : <Copy size={13} />}
+                            {copiedId === item.id ? "Đã copy" : "Copy SQL"}
+                          </button>
+                        </div>
+                        <div style={{ fontSize: 12.5, color: "var(--text-sec)" }}>
+                          <strong style={{ color: "#eab308" }}>Giải thích kỹ thuật:</strong> {item.why}
+                        </div>
+                        <pre
+                          className="mono"
+                          style={{
+                            margin: 0,
+                            padding: "10px 12px",
+                            borderRadius: 8,
+                            background: "var(--surface)",
+                            border: "1px solid var(--border)",
+                            color: "#7dd3fc",
+                            fontSize: 12,
+                            overflowX: "auto",
+                            lineHeight: 1.55,
+                          }}
+                        >
+                          {item.sql}
+                        </pre>
+                      </div>
+                    ))}
+                  </article>
+                );
+              })}
             </div>
           </>
         )}

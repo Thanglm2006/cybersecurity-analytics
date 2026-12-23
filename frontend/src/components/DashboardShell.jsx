@@ -38,10 +38,8 @@ const MAIN_NAV = [
 const EXTRA_NAV = [
   { to: "/incident-response", label: "Xử lý tấn công", icon: Siren },
   { to: "/investigation", label: "Điều tra IP", icon: Search },
-  { to: "/threat-hunting", label: "Săn mối đe doạ", icon: Radar },
   { to: "/sources-targets", label: "Ma trận nguồn × đích", icon: Crosshair },
   { to: "/detection-performance", label: "Hiệu quả mô hình ML", icon: Activity },
-  { to: "/olap", label: "OLAP & SQL nâng cao", icon: Boxes },
 ];
 
 export function useDashboardFilters() {

@@ -9,8 +9,6 @@ const NAV_ITEMS = [
   { to: "/overview", label: "Tổng quan", icon: ShieldAlert },
   { to: "/incident-response", label: "Xử lý tấn công", icon: Siren },
   { to: "/attack-insights", label: "Thời điểm & mục tiêu", icon: Clock },
-  { to: "/threat-hunting", label: "Săn mối đe doạ", icon: Radar },
-  { to: "/olap", label: "OLAP & SQL", icon: Boxes },
   { to: "/sources-targets", label: "Nguồn & mục tiêu", icon: Crosshair },
   { to: "/investigation", label: "Điều tra IP", icon: Search },
   { to: "/detection-performance", label: "Hiệu quả phát hiện", icon: Activity },

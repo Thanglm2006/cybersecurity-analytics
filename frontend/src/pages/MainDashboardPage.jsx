@@ -314,7 +314,6 @@ export function MainDashboardPage() {
             </a>
             <Link className="btn btn-primary" to="/incident-response"><Siren size={13} /> Xử lý tấn công</Link>
             <Link className="btn" to="/investigation">Điều tra IP</Link>
-            <Link className="btn" to="/threat-hunting">Săn mối đe doạ</Link>
             <Link className="btn" to="/detection-performance">Hiệu quả ML</Link>
           </nav>
         </div>
@@ -689,7 +688,6 @@ export function MainDashboardPage() {
               <button type="button" className={`btn${olapView === "pivot" ? " btn-primary" : ""}`} onClick={() => setOlapView("pivot")}>
                 Pivot (Attack × Proto)
               </button>
-              <Link className="btn" to="/olap">Mở trang OLAP đầy đủ →</Link>
             </div>
           </div>
 

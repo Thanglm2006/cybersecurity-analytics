@@ -53,8 +53,8 @@ export default function App() {
         <Route path="/overview" element={<OverviewPage filters={legacyFilters} />} />
         <Route path="/incident-response" element={<IncidentResponsePage filters={legacyFilters} searchString={searchString} />} />
         <Route path="/attack-insights" element={<AttackInsightsPage filters={legacyFilters} searchString={searchString} />} />
-        <Route path="/threat-hunting" element={<ThreatHuntingPage filters={legacyFilters} searchString={searchString} />} />
-        <Route path="/olap" element={<OlapAnalyticsPage />} />
+        <Route path="/threat-hunting" element={<Navigate to="/" replace />} />
+        <Route path="/olap" element={<Navigate to="/olap-main" replace />} />
         <Route path="/sources-targets" element={<SourcesTargetsPage filters={legacyFilters} searchString={searchString} />} />
         <Route path="/investigation" element={<InvestigationPage filters={legacyFilters} />} />
         <Route path="/detection-performance" element={<DetectionPerformancePage filters={legacyFilters} searchString={searchString} />} />

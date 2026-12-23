@@ -663,7 +663,6 @@ export function OlapMainPage({ filters }) {
         <div style={{ display: "flex", gap: 6 }}>
           <button type="button" className={`btn${olapView === "hierarchy" ? " btn-primary" : ""}`} onClick={() => setOlapView("hierarchy")}>Drill-down / Roll-up</button>
           <button type="button" className={`btn${olapView === "pivot" ? " btn-primary" : ""}`} onClick={() => setOlapView("pivot")}>Pivot (Attack × Proto)</button>
-          <Link className="btn" to="/olap">OLAP & SQL nâng cao →</Link>
         </div>
       </div>
 
