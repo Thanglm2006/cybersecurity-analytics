@@ -9,32 +9,86 @@ from etl.extract import extract_raw_files
 from etl.transform import transform_frame
 
 
-def run(data_dir: Path = Path("data/raw"), output_dir: Path | None = None) -> dict[str, int]:
+def _time_range(frame: pd.DataFrame) -> tuple[str | None, str | None]:
+    if frame.empty or "start_ts" not in frame:
+        return None, None
+    values = pd.to_numeric(frame["start_ts"], errors="coerce").dropna()
+    if values.empty:
+        return None, None
+    bounds = pd.to_datetime([values.min(), values.max()], unit="s", utc=True)
+    return bounds[0].isoformat(), bounds[1].isoformat()
+
+
+def run(
+    data_dir: Path = Path("data/raw"),
+    output_dir: Path | None = None,
+    *,
+    train_frac: float = 0.70,
+    validation_frac: float = 0.15,
+) -> dict[str, int | str | None]:
+    """Build full-feature, chronologically ordered train/validation/test CSVs.
+
+    The raw UNSW-NB15 capture files contain Stime/Ltime. Splits are contiguous
+    chronological ranges of flows; no random shuffle is performed. The full
+    feature table and each split preserve every canonical raw field plus ETL
+    metadata. `sequence_index` expresses the sorted event order explicitly.
+    """
+    if not 0 < train_frac < 1 or not 0 <= validation_frac < 1:
+        raise ValueError("train_frac must be in (0, 1), validation_frac in [0, 1)")
+    if train_frac + validation_frac >= 1:
+        raise ValueError("train_frac + validation_frac must be less than 1")
+
     output_dir = output_dir or Path("data/processed")
     raw = extract_raw_files(data_dir)
     clean = transform_frame(raw, seen=set())
-    # Keep the complete canonical flow table for feature engineering and auditing.
-    output_dir.mkdir(parents=True, exist_ok=True)
-    features = output_dir / "UNSW_NB15_features.csv"
-    clean.to_csv(features, index=False)
+    if "start_ts" not in clean:
+        raise ValueError("Raw data must contain Stime so chronological splits can be built")
 
-    # Chronological holdout: later flows are test data, avoiding random row leakage.
-    if "start_ts" in clean:
-        ordered = clean.sort_values(["start_ts", "flow_id"], kind="stable", na_position="last")
-    else:
-        ordered = clean.sort_values("flow_id", kind="stable")
-    cut = int(len(ordered) * 0.70)
-    train, test = ordered.iloc[:cut], ordered.iloc[cut:]
-    # Match the public UNSW train/test schema while preserving labels.
-    wanted = ["flow_id", "dur", "proto", "service", "state", "spkts", "dpkts", "sbytes", "dbytes", "rate", "sttl", "dttl", "sload", "dload", "sloss", "dloss", "sintpkt", "dintpkt", "sjit", "djit", "swin", "stcpb", "dtcpb", "dwin", "tcprtt", "synack", "ackdat", "smeansz", "dmeansz", "trans_depth", "res_bdy_len", "ct_srv_src", "ct_state_ttl", "ct_dst_ltm", "ct_src_dport_ltm", "ct_dst_sport_ltm", "ct_dst_src_ltm", "is_ftp_login", "ct_ftp_cmd", "ct_flw_http_mthd", "ct_src_ltm", "ct_srv_dst", "is_sm_ips_ports", "attack_cat", "label"]
-    for col in wanted:
-        if col not in clean:
-            clean[col] = pd.NA
-    ordered = clean.sort_values(["start_ts", "flow_id"], kind="stable", na_position="last") if "start_ts" in clean else clean.sort_values("flow_id", kind="stable")
-    train, test = ordered.iloc[:cut], ordered.iloc[cut:]
-    train[wanted].to_csv(output_dir / "UNSW_NB15_training-set.csv", index=False)
-    test[wanted].to_csv(output_dir / "UNSW_NB15_testing-set.csv", index=False)
-    return {"raw_rows": int(len(raw)), "duplicate_rows": int(clean["is_duplicate"].sum()), "feature_rows": int(len(clean)), "training_rows": int(len(train)), "testing_rows": int(len(test))}
+    clean["start_ts"] = pd.to_numeric(clean["start_ts"], errors="coerce")
+    clean["end_ts"] = pd.to_numeric(clean["end_ts"], errors="coerce")
+    invalid_timestamp_rows = int(clean["start_ts"].isna().sum())
+    clean = clean.dropna(subset=["start_ts"]).copy()
+    if clean.empty:
+        raise ValueError("No rows with valid Stime timestamps were found")
+
+    # Timestamp is the primary ordering key; flow_id preserves stable source
+    # order for equal timestamps. Ltime is retained as a feature and audit field.
+    ordered = clean.sort_values(["start_ts", "flow_id"], kind="stable").reset_index(drop=True)
+    ordered["sequence_index"] = range(len(ordered))
+
+    n_rows = len(ordered)
+    train_end = int(n_rows * train_frac)
+    validation_end = int(n_rows * (train_frac + validation_frac))
+    if train_end < 1 or validation_end <= train_end or validation_end >= n_rows:
+        raise ValueError(f"Not enough valid rows for requested splits: {n_rows}")
+
+    train = ordered.iloc[:train_end].copy()
+    validation = ordered.iloc[train_end:validation_end].copy()
+    test = ordered.iloc[validation_end:].copy()
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    # One full flow-level table (all source features plus derived/audit columns).
+    ordered.to_csv(output_dir / "UNSW_NB15_features.csv", index=False)
+    train.to_csv(output_dir / "UNSW_NB15_training-set.csv", index=False)
+    validation.to_csv(output_dir / "UNSW_NB15_validation-set.csv", index=False)
+    test.to_csv(output_dir / "UNSW_NB15_testing-set.csv", index=False)
+
+    train_min, train_max = _time_range(train)
+    val_min, val_max = _time_range(validation)
+    test_min, test_max = _time_range(test)
+    return {
+        "raw_rows": int(len(raw)),
+        "invalid_timestamp_rows_dropped": invalid_timestamp_rows,
+        "duplicate_rows": int(ordered["is_duplicate"].sum()),
+        "feature_rows": int(n_rows),
+        "training_rows": int(len(train)),
+        "validation_rows": int(len(validation)),
+        "testing_rows": int(len(test)),
+        "feature_count": int(len(ordered.columns)),
+        "training_time_range": f"{train_min} .. {train_max}",
+        "validation_time_range": f"{val_min} .. {val_max}",
+        "testing_time_range": f"{test_min} .. {test_max}",
+    }
 
 
 def main() -> None:
