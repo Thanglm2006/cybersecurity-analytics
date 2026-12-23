@@ -314,7 +314,7 @@ export function MainDashboardPage() {
             </a>
             <Link className="btn btn-primary" to="/incident-response"><Siren size={13} /> Xử lý tấn công</Link>
             <Link className="btn" to="/investigation">Điều tra IP</Link>
-            <Link className="btn" to="/detection-performance">Hiệu quả ML</Link>
+            <Link className="btn" to="/temporal-tcn">Phát hiện theo luồng</Link>
           </nav>
         </div>
       </header>

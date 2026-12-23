@@ -37,9 +37,9 @@ const MAIN_NAV = [
 
 const EXTRA_NAV = [
   { to: "/incident-response", label: "Xử lý tấn công", icon: Siren },
+  { to: "/temporal-tcn", label: "Phát hiện theo luồng", icon: Activity },
   { to: "/investigation", label: "Điều tra IP", icon: Search },
   { to: "/sources-targets", label: "Ma trận nguồn × đích", icon: Crosshair },
-  { to: "/detection-performance", label: "Hiệu quả mô hình ML", icon: Activity },
 ];
 
 export function useDashboardFilters() {

@@ -51,3 +51,30 @@ export async function fetchFuzzyLive(params) {
   const { data } = await apiClient.get("/api/v1/response/fuzzy/live", { params: buildQueryParams(params) });
   return data;
 }
+
+export async function fetchTcnStatus() {
+  const { data } = await apiClient.get("/api/v1/tcn/status");
+  return data;
+}
+
+export async function fetchTcnSavedMetrics() {
+  const { data } = await apiClient.get("/api/v1/tcn/metrics");
+  return data;
+}
+
+export async function runTcnSample(payload) {
+  const { data } = await apiClient.post("/api/v1/tcn/detect-sample", payload, { timeout: 120_000 });
+  return data;
+}
+
+export async function runTcnUpload(file) {
+  const content = await file.text();
+  const { data } = await apiClient.post("/api/v1/tcn/detect-upload", content, {
+    timeout: 120_000,
+    headers: {
+      "Content-Type": "text/csv",
+      "X-Filename": file.name,
+    },
+  });
+  return data;
+}

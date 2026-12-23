@@ -69,6 +69,11 @@ else
   echo "    OK: Python dependencies already installed."
 fi
 
+if ! python3 -c "import torch" >/dev/null 2>&1; then
+  echo "    Installing CPU PyTorch for TemporalMultiTaskTCN inference..."
+  python3 -m pip install --user torch --index-url https://download.pytorch.org/whl/cpu
+fi
+
 echo "==> [4/7] Applying DDL & checking warehouse data..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/01_ddl.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/02_seed_dimensions.sql >/dev/null
@@ -103,17 +108,11 @@ DW_DSN="$DW_DSN" python3 -m etl.load_events
 echo "    Running reconciliation check..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/06_reconcile.sql
 
-echo "==> [5/7] Training 3-layer ML pipeline & scoring back into dw.fact_detection..."
-if [[ "$FORCE_ML" -eq 1 || ! -f "reports/ml_evaluation.json" || ! -f "models/binary_full.joblib" ]]; then
-  if [[ -n "$ML_SAMPLE_LIMIT" ]]; then
-    echo "    Training on sample limit: $ML_SAMPLE_LIMIT rows (pass --full-ml for all rows)..."
-    DW_DSN="$DW_DSN" ML_SAMPLE_LIMIT="$ML_SAMPLE_LIMIT" python3 -m ml.run_pipeline --variant both --score
-  else
-    echo "    Training on FULL dataset..."
-    DW_DSN="$DW_DSN" python3 -m ml.run_pipeline --variant both --score
-  fi
+echo "==> [5/7] Checking Temporal TCN flow detection model..."
+if [[ -f "models/unsw_nb15_temporal_tcn.pt" ]]; then
+  echo "    OK: Found models/unsw_nb15_temporal_tcn.pt (served via /api/v1/tcn/*)."
 else
-  echo "    OK: ML artifacts & report already exist. Skipping training (use --force-ml to retrain)."
+  echo "    WARNING: Missing models/unsw_nb15_temporal_tcn.pt"
 fi
 
 echo "==> [6/7] Building frontend apps (hashed bundles, immune to Cloudflare cache)..."
