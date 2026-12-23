@@ -34,5 +34,13 @@ def test_openapi_contains_versioned_routes(client):
         "/api/v1/olap/slice",
         "/api/v1/olap/dice",
         "/api/v1/olap/analytics",
+        "/api/v1/dashboard/filters",
+        "/api/v1/dashboard/overview",
+        "/api/v1/dashboard/temporal",
+        "/api/v1/dashboard/network",
+        "/api/v1/dashboard/hosts",
+        "/api/v1/dashboard/behavior",
+        "/api/v1/dashboard/olap",
+        "/api/v1/dashboard/flows",
     ):
         assert path in document["paths"]

@@ -51,6 +51,14 @@ def test_all_read_routes_return_contracts(client):
     assert client.get("/api/v1/olap/slice?dimension=capture_session&value=2&breakdown_by=attack_cat").json()["total_flows"] == 10
     assert client.get("/api/v1/olap/dice?sessions=1,2&protos=tcp&severities=3,4").json()["total_attacks"] == 2
     assert len(client.get("/api/v1/olap/analytics").json()["pareto_attackers"]) == 1
+    assert client.get("/api/v1/dashboard/filters").status_code == 200
+    assert client.get("/api/v1/dashboard/overview").json()["kpi"]["total_flows"] > 0
+    assert client.get("/api/v1/dashboard/temporal").status_code == 200
+    assert client.get("/api/v1/dashboard/network").status_code == 200
+    assert client.get("/api/v1/dashboard/hosts").status_code == 200
+    assert client.get("/api/v1/dashboard/behavior").status_code == 200
+    assert client.get("/api/v1/dashboard/olap").status_code == 200
+    assert client.get("/api/v1/dashboard/flows").status_code == 200
 
 
 def test_invalid_filter_is_rejected(client):

@@ -1,0 +1,43 @@
+import { apiClient, buildQueryParams } from "./client.js";
+
+export async function fetchDashboardFilters() {
+  const { data } = await apiClient.get("/api/v1/dashboard/filters");
+  return data;
+}
+
+export async function fetchDashboardOverview(filters) {
+  const { data } = await apiClient.get("/api/v1/dashboard/overview", { params: buildQueryParams(filters) });
+  return data;
+}
+
+export async function fetchDashboardTemporal(filters) {
+  const { data } = await apiClient.get("/api/v1/dashboard/temporal", { params: buildQueryParams(filters) });
+  return data;
+}
+
+export async function fetchDashboardNetwork(filters) {
+  const { data } = await apiClient.get("/api/v1/dashboard/network", { params: buildQueryParams(filters) });
+  return data;
+}
+
+export async function fetchDashboardHosts(filters) {
+  const { data } = await apiClient.get("/api/v1/dashboard/hosts", { params: buildQueryParams(filters) });
+  return data;
+}
+
+export async function fetchDashboardBehavior(filters) {
+  const { data } = await apiClient.get("/api/v1/dashboard/behavior", {
+    params: buildQueryParams({ capture_session: filters.capture_session }),
+  });
+  return data;
+}
+
+export async function fetchDashboardOlap(params) {
+  const { data } = await apiClient.get("/api/v1/dashboard/olap", { params: buildQueryParams(params) });
+  return data;
+}
+
+export async function fetchDashboardFlows(params) {
+  const { data } = await apiClient.get("/api/v1/dashboard/flows", { params: buildQueryParams(params) });
+  return data;
+}

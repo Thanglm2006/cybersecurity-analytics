@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 DW_DSN="${DW_DSN:-postgresql://dw_user:dw_password@localhost:5432/unsw_nb15}"
 DW_API_DW_DSN="${DW_API_DW_DSN:-postgresql://soc_api_ro:soc_api_readonly_change_me@localhost:5432/unsw_nb15}"
-DW_API_CORS_ORIGINS="${DW_API_CORS_ORIGINS:-http://localhost:5200,https://dw.caelestial.store}"
+DW_API_CORS_ORIGINS="${DW_API_CORS_ORIGINS:-http://localhost:5200,http://localhost:5201,https://dw.caelestial.store,https://dw-design.caelestial.store}"
 ML_SAMPLE_LIMIT="${ML_SAMPLE_LIMIT:-100000}"
 PG_CONTAINER="${PG_CONTAINER:-unsw-nb15-postgres}"
 LOG_DIR="$ROOT_DIR/logs"
@@ -94,6 +94,8 @@ echo "    Building deep security analytics materialized views..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/07_deep_security_mart.sql >/dev/null
 echo "    Building OLAP cube materialized view..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/09_olap_and_analytics.sql >/dev/null
+echo "    Building Dashboard v2 views (mart.v_flow, hourly, minute, behavior)..."
+docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/11_dashboard_v2.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/05_readonly_role.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/08_incident_response.sql >/dev/null
 echo "    Loading reference attack events (UNSW-NB15_LIST_EVENTS.csv)..."
@@ -114,14 +116,19 @@ else
   echo "    OK: ML artifacts & report already exist. Skipping training (use --force-ml to retrain)."
 fi
 
-echo "==> [6/7] Installing frontend dependencies..."
+echo "==> [6/7] Installing frontend dependencies (dashboard & design portal)..."
 if [[ ! -d "frontend/node_modules" ]]; then
   (cd frontend && npm install --no-audit --no-fund)
 else
   echo "    OK: frontend/node_modules already exists."
 fi
+if [[ ! -d "frontend-design/node_modules" ]]; then
+  (cd frontend-design && npm install --no-audit --no-fund)
+else
+  echo "    OK: frontend-design/node_modules already exists."
+fi
 
-echo "==> [7/7] Starting FastAPI backend (:8091) & React dashboard (:5200)..."
+echo "==> [7/7] Starting Backend (:8091), Dashboard (:5200) & Design Portal (:5201)..."
 if [[ -f "$ROOT_DIR/stop_all.sh" ]]; then
   bash "$ROOT_DIR/stop_all.sh" >/dev/null 2>&1 || true
 fi
@@ -138,6 +145,13 @@ echo $! > "$LOG_DIR/backend.pid"
   echo $! > "$LOG_DIR/frontend.pid"
 )
 
+(
+  cd frontend-design
+  nohup npm run dev -- --host 0.0.0.0 --port 5201 \
+    > "$LOG_DIR/design.log" 2>&1 &
+  echo $! > "$LOG_DIR/design.pid"
+)
+
 for _ in $(seq 1 20); do
   if curl -fsS http://localhost:8091/readyz >/dev/null 2>&1; then
     break
@@ -148,17 +162,17 @@ done
 echo ""
 echo "=========================================================="
 echo " ALL SET!"
-echo "   Backend API : http://localhost:8091/docs (https://dw-api.caelestial.store/docs)"
-echo "   Ready check : $(curl -sS http://localhost:8091/readyz || echo 'check logs/backend.log')"
-echo "   Dashboard   : http://localhost:5200 (https://dw.caelestial.store)"
+echo "   Backend API   : http://localhost:8091/docs (https://dw-api.caelestial.store/docs)"
+echo "   Ready check   : $(curl -sS http://localhost:8091/readyz || echo 'check logs/backend.log')"
+echo "   Dashboard     : http://localhost:5200 (https://dw.caelestial.store)"
+echo "   Design Portal : http://localhost:5201"
 echo ""
 echo " Logs:"
-echo "   tail -f logs/backend.log"
-echo "   tail -f logs/frontend.log"
+echo "   tail -f logs/backend.log logs/frontend.log logs/design.log"
 echo ""
 echo " Stop services:"
 echo "   bash stop_all.sh"
 echo ""
 echo " SSH tunnel from Windows:"
-echo "   ssh -L 5200:localhost:5200 -L 8091:localhost:8091 $USER@<SERVER_IP>"
+echo "   ssh -L 5200:localhost:5200 -L 5201:localhost:5201 -L 8091:localhost:8091 $USER@<SERVER_IP>"
 echo "=========================================================="

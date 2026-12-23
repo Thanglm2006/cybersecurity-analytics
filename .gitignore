@@ -39,6 +39,8 @@ logs/
 # Frontend dependencies and build artifacts
 frontend/node_modules/
 frontend/dist/
+frontend-design/node_modules/
+frontend-design/dist/
 
 # ML artifacts (large binaries)
 models/*.joblib
