@@ -28,7 +28,7 @@ import { EChartBox } from "../charts/EChartBox.jsx";
 import { formatBytes, formatNumber } from "../components/SeverityBadge.jsx";
 import { EmptyState, ErrorState, LoadingCard } from "../components/StateView.jsx";
 
-const DESIGN_URL = import.meta.env.VITE_DESIGN_URL || "https://dw-design.caelestial.store";
+const DESIGN_URL = import.meta.env.VITE_DESIGN_URL || "https://dw-design.caelestial.cv";
 const FILTER_KEYS = ["capture_session", "full_date", "hour", "attack_cat", "proto", "service", "src_ip", "dst_ip"];
 
 const CAT_COLORS = {
