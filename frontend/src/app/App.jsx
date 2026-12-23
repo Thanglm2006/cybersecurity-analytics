@@ -1,47 +1,65 @@
 import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { AppShell } from "../components/AppShell.jsx";
-import { useFilters } from "../hooks/useFilters.js";
+import { DashboardShell, useDashboardFilters } from "../components/DashboardShell.jsx";
 import { AttackInsightsPage } from "../pages/AttackInsightsPage.jsx";
+import {
+  AttackAnalysisPage,
+  BehaviorAnalysisPage,
+  HostsAnalysisPage,
+  MainOverviewPage,
+  NetworkTrafficPage,
+  OlapMainPage,
+  TemporalAnalysisPage,
+} from "../pages/DashboardPages.jsx";
 import { DetectionPerformancePage } from "../pages/DetectionPerformancePage.jsx";
 import { IncidentResponsePage } from "../pages/IncidentResponsePage.jsx";
 import { InvestigationPage } from "../pages/InvestigationPage.jsx";
-import { MainDashboardPage } from "../pages/MainDashboardPage.jsx";
 import { OlapAnalyticsPage } from "../pages/OlapAnalyticsPage.jsx";
 import { OverviewPage } from "../pages/OverviewPage.jsx";
 import { SourcesTargetsPage } from "../pages/SourcesTargetsPage.jsx";
 import { ThreatHuntingPage } from "../pages/ThreatHuntingPage.jsx";
 
-function SubPageLayout({ children }) {
-  const { filters, setFilter, resetFilters, searchString } = useFilters();
-  return (
-    <AppShell
-      filters={filters}
-      setFilter={setFilter}
-      resetFilters={resetFilters}
-      searchString={searchString}
-    >
-      {children({ filters, searchString })}
-    </AppShell>
-  );
+function mapToLegacyFilters(f) {
+  return {
+    capture_session: f.capture_session,
+    src_ip: f.src_ip,
+    dst_ip: f.dst_ip,
+    attack_category: f.attack_cat && f.attack_cat !== "Normal" ? f.attack_cat : undefined,
+  };
 }
 
 export default function App() {
-  return (
-    <Routes>
-      {/* Main single-page dashboard strictly matching docs/DASHBOARD_CHINH.md */}
-      <Route path="/" element={<MainDashboardPage />} />
+  const { filters, searchString, setFilter, resetFilters } = useDashboardFilters();
+  const legacyFilters = mapToLegacyFilters(filters);
 
-      {/* Supporting SOC sub-pages */}
-      <Route path="/overview" element={<SubPageLayout>{({ filters }) => <OverviewPage filters={filters} />}</SubPageLayout>} />
-      <Route path="/incident-response" element={<SubPageLayout>{({ filters, searchString }) => <IncidentResponsePage filters={filters} searchString={searchString} />}</SubPageLayout>} />
-      <Route path="/attack-insights" element={<SubPageLayout>{({ filters, searchString }) => <AttackInsightsPage filters={filters} searchString={searchString} />}</SubPageLayout>} />
-      <Route path="/threat-hunting" element={<SubPageLayout>{({ filters, searchString }) => <ThreatHuntingPage filters={filters} searchString={searchString} />}</SubPageLayout>} />
-      <Route path="/olap" element={<SubPageLayout>{() => <OlapAnalyticsPage />}</SubPageLayout>} />
-      <Route path="/sources-targets" element={<SubPageLayout>{({ filters, searchString }) => <SourcesTargetsPage filters={filters} searchString={searchString} />}</SubPageLayout>} />
-      <Route path="/investigation" element={<SubPageLayout>{({ filters }) => <InvestigationPage filters={filters} />}</SubPageLayout>} />
-      <Route path="/detection-performance" element={<SubPageLayout>{({ filters, searchString }) => <DetectionPerformancePage filters={filters} searchString={searchString} />}</SubPageLayout>} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+  return (
+    <DashboardShell
+      filters={filters}
+      searchString={searchString}
+      setFilter={setFilter}
+      resetFilters={resetFilters}
+    >
+      <Routes>
+        {/* Main Dashboard pages (A–F per docs/DASHBOARD_CHINH.md) */}
+        <Route path="/" element={<MainOverviewPage filters={filters} searchString={searchString} />} />
+        <Route path="/attack" element={<AttackAnalysisPage filters={filters} setFilter={setFilter} />} />
+        <Route path="/temporal" element={<TemporalAnalysisPage filters={filters} />} />
+        <Route path="/network" element={<NetworkTrafficPage filters={filters} setFilter={setFilter} />} />
+        <Route path="/hosts" element={<HostsAnalysisPage filters={filters} setFilter={setFilter} searchString={searchString} />} />
+        <Route path="/behavior" element={<BehaviorAnalysisPage filters={filters} />} />
+        <Route path="/olap-main" element={<OlapMainPage filters={filters} />} />
+
+        {/* Supporting SOC sub-pages */}
+        <Route path="/overview" element={<OverviewPage filters={legacyFilters} />} />
+        <Route path="/incident-response" element={<IncidentResponsePage filters={legacyFilters} searchString={searchString} />} />
+        <Route path="/attack-insights" element={<AttackInsightsPage filters={legacyFilters} searchString={searchString} />} />
+        <Route path="/threat-hunting" element={<ThreatHuntingPage filters={legacyFilters} searchString={searchString} />} />
+        <Route path="/olap" element={<OlapAnalyticsPage />} />
+        <Route path="/sources-targets" element={<SourcesTargetsPage filters={legacyFilters} searchString={searchString} />} />
+        <Route path="/investigation" element={<InvestigationPage filters={legacyFilters} />} />
+        <Route path="/detection-performance" element={<DetectionPerformancePage filters={legacyFilters} searchString={searchString} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </DashboardShell>
   );
 }

@@ -199,7 +199,7 @@ export const CLEANING_ROWS = [
 export const ANALYSIS_DOMAINS = [
   {
     code: "Mục A",
-    anchor: "section-a",
+    route: "/attack",
     title: "Attack Analysis",
     question: "Bị tấn công loại gì, chiếm bao nhiêu?",
     desc: "So sánh lưu lượng bình thường với tấn công, phân bố 9 loại (chuyển đổi giữa số luồng và dung lượng).",
@@ -207,7 +207,7 @@ export const ANALYSIS_DOMAINS = [
   },
   {
     code: "Mục B",
-    anchor: "section-b",
+    route: "/temporal",
     title: "Temporal Analysis",
     question: "Tấn công diễn ra khi nào?",
     desc: "Độ phủ hai đợt dữ liệu (UTC), xu hướng theo giờ có đánh dấu đỉnh bất thường, heatmap ngày × giờ và giờ cao điểm.",
@@ -215,7 +215,7 @@ export const ANALYSIS_DOMAINS = [
   },
   {
     code: "Mục C",
-    anchor: "section-c",
+    route: "/network",
     title: "Network Traffic Analysis",
     question: "Tấn công đi qua đâu?",
     desc: "Tỷ lệ tấn công theo giao thức (thanh chồng) và xếp hạng Top 15 destination port bị nhắm nhiều nhất.",
@@ -223,7 +223,7 @@ export const ANALYSIS_DOMAINS = [
   },
   {
     code: "Mục D",
-    anchor: "section-d",
+    route: "/hosts",
     title: "Source & Destination Analysis",
     question: "Ai tấn công, máy nào bị nhắm?",
     desc: "Xếp hạng Top 10 source IP và destination IP. Bấm vào bất kỳ IP nào để lọc toàn bộ dashboard theo IP đó.",
@@ -231,7 +231,7 @@ export const ANALYSIS_DOMAINS = [
   },
   {
     code: "Mục E",
-    anchor: "section-e",
+    route: "/behavior",
     title: "Behavior Analysis",
     question: "Mỗi loại tấn công trông ra sao?",
     desc: "Đặc trưng lưu lượng bằng trung vị & p95 (so với Normal) và các phút có traffic cao bất thường (> mean + 3σ).",

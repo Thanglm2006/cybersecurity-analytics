@@ -323,7 +323,7 @@ async def dashboard_temporal(
             ],
         }
 
-    if src_ip or dst_ip:
+    if src_ip or dst_ip or full_date or hour is not None or attack_cat or service:
         where, params = _flow_where(
             capture_session=capture_session, full_date=full_date, hour=hour,
             attack_cat=attack_cat, proto=proto, service=service, src_ip=src_ip, dst_ip=dst_ip,
@@ -418,7 +418,7 @@ async def dashboard_network(
             "ports": [{"dst_port": 80, "proto": "tcp", "attacks": 20, "types": 3}],
         }
 
-    if src_ip or dst_ip:
+    if src_ip or dst_ip or full_date or hour is not None or attack_cat or service:
         where, params = _flow_where(
             capture_session=capture_session, full_date=full_date, hour=hour,
             attack_cat=attack_cat, proto=proto, service=service, src_ip=src_ip, dst_ip=dst_ip,
