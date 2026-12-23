@@ -116,17 +116,18 @@ else
   echo "    OK: ML artifacts & report already exist. Skipping training (use --force-ml to retrain)."
 fi
 
-echo "==> [6/7] Installing frontend dependencies (dashboard & design portal)..."
+echo "==> [6/7] Building frontend apps (hashed bundles, immune to Cloudflare cache)..."
 if [[ ! -d "frontend/node_modules" ]]; then
   (cd frontend && npm install --no-audit --no-fund)
-else
-  echo "    OK: frontend/node_modules already exists."
 fi
+(cd frontend && npm run build >/dev/null)
+echo "    OK: frontend built."
+
 if [[ ! -d "frontend-design/node_modules" ]]; then
   (cd frontend-design && npm install --no-audit --no-fund)
-else
-  echo "    OK: frontend-design/node_modules already exists."
 fi
+(cd frontend-design && npm run build >/dev/null)
+echo "    OK: frontend-design built."
 
 echo "==> [7/7] Starting Backend (:8091), Dashboard (:5200) & Design Portal (:5201)..."
 if [[ -f "$ROOT_DIR/stop_all.sh" ]]; then
@@ -140,14 +141,14 @@ echo $! > "$LOG_DIR/backend.pid"
 
 (
   cd frontend
-  nohup ./node_modules/.bin/vite --host 0.0.0.0 --port 5200 \
+  nohup ./node_modules/.bin/vite preview --host 0.0.0.0 --port 5200 \
     > "$LOG_DIR/frontend.log" 2>&1 &
   echo $! > "$LOG_DIR/frontend.pid"
 )
 
 (
   cd frontend-design
-  nohup ./node_modules/.bin/vite --host 0.0.0.0 --port 5201 \
+  nohup ./node_modules/.bin/vite preview --host 0.0.0.0 --port 5201 \
     > "$LOG_DIR/design.log" 2>&1 &
   echo $! > "$LOG_DIR/design.pid"
 )

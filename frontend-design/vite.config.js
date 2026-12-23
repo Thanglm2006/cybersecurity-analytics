@@ -11,4 +11,9 @@ export default defineConfig({
       "Cache-Control": "no-store",
     },
   },
+  preview: {
+    port: 5201,
+    strictPort: true,
+    allowedHosts: true,
+  },
 });
