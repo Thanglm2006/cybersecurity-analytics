@@ -486,28 +486,42 @@ export function NetworkTrafficPage({ filters, setFilter }) {
 
 // 5. D. Source & Destination Analysis
 export function HostsAnalysisPage({ filters, setFilter, searchString }) {
-  const hosts = useQuery({ queryKey: ["d2-hosts", filters], queryFn: () => fetchDashboardHosts(filters) });
+  const [srcLimit, setSrcLimit] = useState(10);
+  const [dstLimit, setDstLimit] = useState(10);
+  const hosts = useQuery({
+    queryKey: ["d2-hosts", filters, srcLimit, dstLimit],
+    queryFn: () => fetchDashboardHosts({ ...filters, src_limit: srcLimit, dst_limit: dstLimit }),
+  });
+
+  const limitOptions = [5, 10, 20, 50, 100];
 
   return (
     <>
       <div className="page-header">
         <div>
           <h1 className="page-title">D. Source & Destination Analysis — Ai tấn công, máy nào bị nhắm?</h1>
-          <p className="page-desc">Bấm vào bất kỳ IP nào để lọc toàn bộ dashboard theo IP đó.</p>
+          <p className="page-desc">Bấm vào bất kỳ IP nào để lọc toàn bộ dashboard theo IP đó. Chọn số lượng Top hiển thị tùy ý ở từng bảng.</p>
         </div>
       </div>
 
       {hosts.isError ? <div className="card"><ErrorState error={hosts.error} onRetry={() => hosts.refetch()} /></div> : (
         <div className="grid-2">
           <div className="card">
-            <h3 className="card-title">Top 10 Source IP tấn công</h3>
+            <div className="card-header">
+              <h3 className="card-title">Top {srcLimit} Source IP tấn công</h3>
+              <select className="control mono" style={{ minWidth: 96, padding: "4px 8px", fontSize: 12 }} value={srcLimit} onChange={(e) => setSrcLimit(Number(e.target.value))}>
+                {limitOptions.map((n) => <option key={n} value={n}>Top {n}</option>)}
+                <option value={500}>Tất cả</option>
+              </select>
+            </div>
             {hosts.isLoading ? <LoadingCard lines={6} /> : (
               <div className="table-wrap">
                 <table className="data-table">
-                  <thead><tr><th>Source IP</th><th>Attacks</th><th>Đích</th><th>Loại</th><th></th></tr></thead>
+                  <thead><tr><th>#</th><th>Source IP</th><th>Attacks</th><th>Đích</th><th>Loại</th><th></th></tr></thead>
                   <tbody>
-                    {(hosts.data?.top_sources || []).map((r) => (
+                    {(hosts.data?.top_sources || []).map((r, idx) => (
                       <tr key={r.src_ip} style={{ cursor: "pointer" }} onClick={() => setFilter("src_ip", r.src_ip)}>
+                        <td className="mono" style={{ color: "var(--text-muted)" }}>{idx + 1}</td>
                         <td className="mono" style={{ color: "#38bdf8" }}>{r.src_ip}</td>
                         <td className="mono" style={{ color: "#fb7185" }}>{formatNumber(r.attacks)}</td>
                         <td className="mono">{r.targets}</td>
@@ -521,14 +535,21 @@ export function HostsAnalysisPage({ filters, setFilter, searchString }) {
             )}
           </div>
           <div className="card">
-            <h3 className="card-title">Top 10 Destination IP bị nhắm</h3>
+            <div className="card-header">
+              <h3 className="card-title">Top {dstLimit} Destination IP bị nhắm</h3>
+              <select className="control mono" style={{ minWidth: 96, padding: "4px 8px", fontSize: 12 }} value={dstLimit} onChange={(e) => setDstLimit(Number(e.target.value))}>
+                {limitOptions.map((n) => <option key={n} value={n}>Top {n}</option>)}
+                <option value={500}>Tất cả</option>
+              </select>
+            </div>
             {hosts.isLoading ? <LoadingCard lines={6} /> : (
               <div className="table-wrap">
                 <table className="data-table">
-                  <thead><tr><th>Destination IP</th><th>Attacks</th><th>Attack Bytes</th><th>Nguồn</th><th></th></tr></thead>
+                  <thead><tr><th>#</th><th>Destination IP</th><th>Attacks</th><th>Attack Bytes</th><th>Nguồn</th><th></th></tr></thead>
                   <tbody>
-                    {(hosts.data?.top_targets || []).map((r) => (
+                    {(hosts.data?.top_targets || []).map((r, idx) => (
                       <tr key={r.dst_ip} style={{ cursor: "pointer" }} onClick={() => setFilter("dst_ip", r.dst_ip)}>
+                        <td className="mono" style={{ color: "var(--text-muted)" }}>{idx + 1}</td>
                         <td className="mono" style={{ color: "#38bdf8" }}>{r.dst_ip}</td>
                         <td className="mono" style={{ color: "#fb7185" }}>{formatNumber(r.attacks)}</td>
                         <td className="mono">{formatBytes(r.attack_bytes)}</td>
@@ -543,7 +564,7 @@ export function HostsAnalysisPage({ filters, setFilter, searchString }) {
           </div>
         </div>
       )}
-      <SqlEvidence meta={hosts.data?.query_meta} label="D. Source & Destination (Top 10 IP tấn công & bị nhắm)" />
+      <SqlEvidence meta={hosts.data?.query_meta} label="D. Source & Destination (Top IP tấn công & bị nhắm)" />
     </>
   );
 }

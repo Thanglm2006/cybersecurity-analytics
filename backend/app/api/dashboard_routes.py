@@ -520,6 +520,8 @@ async def dashboard_hosts(
     service: str | None = None,
     src_ip: str | None = None,
     dst_ip: str | None = None,
+    src_limit: int = Query(default=10, ge=1, le=500),
+    dst_limit: int = Query(default=10, ge=1, le=500),
 ):
     if _is_memory(request):
         return {
@@ -539,9 +541,9 @@ async def dashboard_hosts(
                    count(DISTINCT dst_ip)::int AS targets,
                    count(DISTINCT attack_cat)::int AS types
             FROM mart.v_flow WHERE is_attack AND {where}
-            GROUP BY src_ip ORDER BY attacks DESC LIMIT 10
+            GROUP BY src_ip ORDER BY attacks DESC LIMIT %s
             """,
-            params,
+            [*params, src_limit],
         )
         top_targets = await _fetch(
             request,
@@ -550,9 +552,9 @@ async def dashboard_hosts(
                    coalesce(sum(bytes), 0)::bigint AS attack_bytes,
                    count(DISTINCT src_ip)::int AS sources
             FROM mart.v_flow WHERE is_attack AND {where}
-            GROUP BY dst_ip ORDER BY attacks DESC LIMIT 10
+            GROUP BY dst_ip ORDER BY attacks DESC LIMIT %s
             """,
-            params,
+            [*params, dst_limit],
         )
     else:
         clauses: list[str] = []
@@ -571,9 +573,9 @@ async def dashboard_hosts(
                    count(DISTINCT dst_ip)::int AS targets,
                    count(DISTINCT attack_cat)::int AS types
             FROM mart.mv_host_attacks WHERE {where}
-            GROUP BY src_ip ORDER BY attacks DESC LIMIT 10
+            GROUP BY src_ip ORDER BY attacks DESC LIMIT %s
             """,
-            params,
+            [*params, src_limit],
         )
         top_targets = await _fetch(
             request,
@@ -582,9 +584,9 @@ async def dashboard_hosts(
                    sum(attack_bytes)::bigint AS attack_bytes,
                    count(DISTINCT src_ip)::int AS sources
             FROM mart.mv_host_attacks WHERE {where}
-            GROUP BY dst_ip ORDER BY attacks DESC LIMIT 10
+            GROUP BY dst_ip ORDER BY attacks DESC LIMIT %s
             """,
-            params,
+            [*params, dst_limit],
         )
     return {"top_sources": top_sources, "top_targets": top_targets, "query_meta": _query_meta(request)}
 
