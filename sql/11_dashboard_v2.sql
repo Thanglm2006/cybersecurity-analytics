@@ -99,7 +99,7 @@ WITH m AS (
   JOIN dw.dim_time t ON t.time_key = c.time_key
   JOIN dw.fact_traffic_volume v ON v.flow_id = c.flow_id
   LEFT JOIN dw.fact_security_event e ON e.flow_id = c.flow_id
-  GROUP BY d.capture_session, minute, d.full_date, t.hour
+  GROUP BY d.capture_session, date_trunc('minute', c.start_ts AT TIME ZONE 'UTC'), d.full_date, t.hour
 ),
 s AS (
   SELECT m.*,
