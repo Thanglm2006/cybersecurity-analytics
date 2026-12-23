@@ -36,6 +36,11 @@ def transform_frame(frame: pd.DataFrame, seen: set[str] | None = None) -> pd.Dat
     for col in ("sport", "dsport"):
         if col in out:
             out[col] = out[col].map(parse_port).astype("int32")
+    # Keep canonical UNSW names and expose the aliases used by the ML pipeline.
+    if "sport" in out:
+        out["src_port"] = out["sport"]
+    if "dsport" in out:
+        out["dst_port"] = out["dsport"]
     for col in out.select_dtypes(include="object").columns:
         out[col] = out[col].astype("string").str.strip()
     if "proto" in out:
@@ -52,9 +57,21 @@ def transform_frame(frame: pd.DataFrame, seen: set[str] | None = None) -> pd.Dat
         out["start_ts"] = pd.to_numeric(out["stime"], errors="coerce")
     if "ltime" in out:
         out["end_ts"] = pd.to_numeric(out["ltime"], errors="coerce")
-    for src, dest in (("dur", "duration_s"), ("smeansz", "smeansz"), ("dmeansz", "dmeansz"), ("res_bdy_len", "res_bdy_len"), ("sintpkt", "sintpkt"), ("dintpkt", "dintpkt")):
-        if src in out and dest != src:
-            out[dest] = pd.to_numeric(out[src], errors="coerce")
+    numeric_cols = (
+        "dur", "sbytes", "dbytes", "sttl", "dttl", "sloss", "dloss",
+        "sload", "dload", "spkts", "dpkts", "swin", "dwin", "stcpb",
+        "dtcpb", "smeansz", "dmeansz", "trans_depth", "res_bdy_len",
+        "sjit", "djit", "stime", "ltime", "sintpkt", "dintpkt", "tcprtt",
+        "synack", "ackdat", "is_sm_ips_ports", "ct_state_ttl",
+        "ct_flw_http_mthd", "is_ftp_login", "ct_ftp_cmd", "ct_srv_src",
+        "ct_srv_dst", "ct_dst_ltm", "ct_src_ltm", "ct_src_dport_ltm",
+        "ct_dst_sport_ltm", "ct_dst_src_ltm",
+    )
+    for col in numeric_cols:
+        if col in out:
+            out[col] = pd.to_numeric(out[col], errors="coerce")
+    if "dur" in out:
+        out["duration_s"] = out["dur"]
     if "srcip" in out and "dstip" in out:
         out["src_host_key"] = out["srcip"].map(lambda x: hashlib.sha256(str(x).encode()).hexdigest()[:16])
         out["dst_host_key"] = out["dstip"].map(lambda x: hashlib.sha256(str(x).encode()).hexdigest()[:16])
