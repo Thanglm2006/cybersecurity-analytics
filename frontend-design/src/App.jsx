@@ -1,8 +1,11 @@
 import React, { useState } from "react";
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  Code2,
   Compass,
+  Copy,
   Database,
   ExternalLink,
   GitBranch,
@@ -10,7 +13,7 @@ import {
   Layers,
   ShieldCheck,
 } from "lucide-react";
-import { ANALYSIS_DOMAINS, CLEANING_ROWS, DASHBOARD_URL, ETL_STEPS, TABLES } from "./data.js";
+import { ANALYSIS_DOMAINS, CLEANING_ROWS, DASHBOARD_URL, ETL_STEPS, SQL_EXPLANATIONS, TABLES } from "./data.js";
 
 const GROUP_STYLE = {
   dim: { fill: "#13294b", stroke: "#3b82f6", text: "#bfdbfe" },
@@ -66,12 +69,21 @@ const PAGES = [
   { id: "schema", label: "1. Schema (Star)", icon: Database },
   { id: "etl", label: "2. Pipeline ETL", icon: GitBranch },
   { id: "domains", label: "3. Miền phân tích", icon: Compass },
+  { id: "sql", label: "4. Lệnh SQL & Giải thích", icon: Code2 },
 ];
 
 export default function App() {
   const [page, setPage] = useState("overview");
   const [selectedTable, setSelectedTable] = useState("fact_connection");
   const [activeStep, setActiveStep] = useState(1);
+  const [copiedId, setCopiedId] = useState("");
+
+  const copySql = (id, sql) => {
+    navigator.clipboard?.writeText(sql).then(() => {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(""), 1600);
+    });
+  };
 
   const info = TABLES[selectedTable];
   const stepInfo = ETL_STEPS.find((s) => s.id === activeStep) || ETL_STEPS[0];
@@ -364,6 +376,61 @@ export default function App() {
                   <a className="btn btn-primary" href={`${DASHBOARD_URL}${d.route}`} target="_blank" rel="noreferrer">
                     Xem trên dashboard <ExternalLink size={13} />
                   </a>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+
+        {page === "sql" && (
+          <>
+            <div className="page-header">
+              <h1>4. Lệnh SQL phân tích &amp; Giải thích</h1>
+              <p>
+                Mọi số liệu trên Dashboard chính đều được tính trực tiếp bằng truy vấn SQL trên PostgreSQL (không ghi cứng số liệu). Dưới đây là từng lệnh SQL và lý do chọn kỹ thuật tương ứng.
+              </p>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {SQL_EXPLANATIONS.map((item) => (
+                <article key={item.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <div>
+                      <span className="detail-badge dim" style={{ marginRight: 8 }}>{item.source}</span>
+                      <strong style={{ fontSize: 15.5 }}>{item.title}</strong>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button type="button" className="btn" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => copySql(item.id, item.sql)}>
+                        {copiedId === item.id ? <Check size={13} color="#4ade80" /> : <Copy size={13} />}
+                        {copiedId === item.id ? "Đã copy" : "Copy SQL"}
+                      </button>
+                      <a className="btn btn-primary" style={{ padding: "5px 10px", fontSize: 12 }} href={`${DASHBOARD_URL}${item.route}`} target="_blank" rel="noreferrer">
+                        Mở kết quả live <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 13 }}>
+                    <strong style={{ color: "#38bdf8" }}>Câu hỏi:</strong> {item.question}
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--text-sec)" }}>
+                    <strong style={{ color: "#eab308" }}>Giải thích kỹ thuật:</strong> {item.why}
+                  </div>
+                  <pre
+                    className="mono"
+                    style={{
+                      margin: 0,
+                      padding: "12px 14px",
+                      borderRadius: 8,
+                      background: "var(--bg)",
+                      border: "1px solid var(--border)",
+                      color: "#7dd3fc",
+                      fontSize: 12,
+                      overflowX: "auto",
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {item.sql}
+                  </pre>
                 </article>
               ))}
             </div>

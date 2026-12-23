@@ -238,3 +238,154 @@ export const ANALYSIS_DOMAINS = [
     tables: "traffic_volume, security_event",
   },
 ];
+
+export const SQL_EXPLANATIONS = [
+  {
+    id: "A",
+    route: "/attack",
+    title: "A. Attack Analysis — Phân bố Normal vs Attack & 9 loại tấn công",
+    source: "mart.mv_flow_hourly / mart.v_flow",
+    question: "Hệ thống bị tấn công loại gì, chiếm bao nhiêu % theo số luồng và dung lượng?",
+    why: "Dùng COALESCE(a.attack_cat, 'Normal') vì luồng bình thường không có dòng trong fact_security_event. Cộng cả flows và bytes giúp phát hiện nhóm ít luồng nhưng tốn băng thông.",
+    sql: `SELECT attack_cat,
+       is_attack,
+       sum(flows) AS flows,
+       sum(bytes) AS bytes
+FROM mart.mv_flow_hourly
+GROUP BY attack_cat, is_attack
+ORDER BY flows DESC;`,
+  },
+  {
+    id: "B",
+    route: "/temporal",
+    title: "B. Temporal Analysis — Độ phủ thời gian & giờ cao điểm",
+    source: "mart.mv_flow_hourly",
+    question: "Tấn công xảy ra khi nào? Đợt 1 và Đợt 2 có khung giờ cao điểm nào?",
+    why: "Tách riêng capture_session để không nối liền khoảng trống gần 26 ngày giữa 2 đợt. Dùng FILTER (WHERE is_attack) tính đồng thời số lượng và tỷ lệ % tấn công trong 1 lần quét.",
+    sql: `SELECT capture_session,
+       full_date,
+       hour,
+       sum(flows) AS flows,
+       sum(flows) FILTER (WHERE is_attack) AS attacks,
+       round(100.0 * sum(flows) FILTER (WHERE is_attack) / nullif(sum(flows), 0), 2) AS attack_pct
+FROM mart.mv_flow_hourly
+GROUP BY capture_session, full_date, hour
+ORDER BY capture_session, full_date, hour;`,
+  },
+  {
+    id: "C",
+    route: "/network",
+    title: "C. Network Traffic — Giao thức & Top 15 Destination Port bị tấn công",
+    source: "mart.mv_flow_hourly / mart.mv_dst_port_attacks / mart.v_flow",
+    question: "Tấn công đi qua giao thức và cổng đích nào nhiều nhất?",
+    why: "Loại dst_port <= 0 (-1 là cổng không xác định/ICMP/ARP, 0 là placeholder) vì không đại diện cho dịch vụ mục tiêu cụ thể.",
+    sql: `SELECT dst_port,
+       proto,
+       count(*) AS attacks,
+       count(DISTINCT attack_cat) AS types
+FROM mart.v_flow
+WHERE is_attack AND dst_port > 0
+GROUP BY dst_port, proto
+ORDER BY attacks DESC
+LIMIT 15;`,
+  },
+  {
+    id: "D",
+    route: "/hosts",
+    title: "D. Source & Destination — Xếp hạng IP tấn công & bị nhắm",
+    source: "mart.mv_host_attacks / mart.v_flow",
+    question: "IP nào tấn công nhiều nhất, IP đích nào chịu nhiều luồng/bytes tấn công nhất?",
+    why: "COUNT(DISTINCT dst_ip) đo độ lan rộng của một nguồn; COUNT(DISTINCT attack_cat) đo mức độ đa dạng chiến thuật tấn công.",
+    sql: `SELECT src_ip,
+       count(*) AS attacks,
+       count(DISTINCT dst_ip) AS targets,
+       count(DISTINCT attack_cat) AS types
+FROM mart.v_flow
+WHERE is_attack
+GROUP BY src_ip
+ORDER BY attacks DESC
+LIMIT 10;`,
+  },
+  {
+    id: "E1",
+    route: "/behavior",
+    title: "E1. Behavior Profile — Trung vị (Median) & P95 theo loại tấn công",
+    source: "mart.mv_behavior_profile",
+    question: "Mỗi loại tấn công có đặc trưng thời lượng, dung lượng và số gói khác Normal thế nào?",
+    why: "Lưu lượng mạng lệch phải rất mạnh (outliers tới hàng chục MB), nên dùng percentile_cont(0.5) và percentile_cont(0.95) chính xác hơn trung bình cộng (AVG). Luôn giữ dòng Normal làm mốc.",
+    sql: `SELECT attack_cat,
+       count(*) AS flows,
+       percentile_cont(0.5)  WITHIN GROUP (ORDER BY duration_s) AS dur_median,
+       percentile_cont(0.5)  WITHIN GROUP (ORDER BY bytes)      AS bytes_median,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY bytes)      AS bytes_p95,
+       percentile_cont(0.5)  WITHIN GROUP (ORDER BY pkts)       AS pkts_median,
+       sum(sbytes)::numeric / NULLIF(sum(dbytes), 0)            AS src_dst_ratio,
+       mode() WITHIN GROUP (ORDER BY proto)                     AS top_proto,
+       mode() WITHIN GROUP (ORDER BY service)                   AS top_service
+FROM mart.v_flow
+GROUP BY attack_cat;`,
+  },
+  {
+    id: "E2",
+    route: "/behavior",
+    title: "E2. Traffic Spike Detection — Phát hiện phút bất thường (> mean + 3σ)",
+    source: "mart.mv_flow_minute",
+    question: "Khoảng thời gian nào có số luồng hoặc dung lượng tăng đột biến?",
+    why: "Tính z-score riêng trong từng capture_session bằng Window Function OVER (PARTITION BY capture_session) để không bị sai lệch bởi quy mô khác nhau giữa 2 đợt. Traffic cao chưa chắc là tấn công nên phải hiện kèm cột attacks.",
+    sql: `WITH m AS (
+  SELECT capture_session, date_trunc('minute', start_ts AT TIME ZONE 'UTC') AS minute,
+         count(*) AS flows, sum(bytes) AS bytes,
+         count(*) FILTER (WHERE is_attack) AS attacks
+  FROM mart.v_flow GROUP BY 1, 2
+), s AS (
+  SELECT *, avg(flows) OVER w AS af, stddev_samp(flows) OVER w AS sf,
+         avg(bytes) OVER w AS ab, stddev_samp(bytes) OVER w AS sb
+  FROM m WINDOW w AS (PARTITION BY capture_session)
+)
+SELECT capture_session, minute, flows, bytes, attacks,
+       round(((flows - af) / NULLIF(sf, 0))::numeric, 2) AS z_flows,
+       round(((bytes - ab) / NULLIF(sb, 0))::numeric, 2) AS z_bytes
+FROM s
+WHERE flows > af + 3*sf OR bytes > ab + 3*sb
+ORDER BY minute;`,
+  },
+  {
+    id: "F",
+    route: "/olap-main",
+    title: "F. OLAP — ROLLUP, Drill-down, Slice, Dice & Pivot",
+    source: "mart.mv_olap_cube",
+    question: "Làm sao gộp/khoan sâu dữ liệu đa chiều và xem subtotal/grand total?",
+    why: "GROUP BY ROLLUP sinh đồng thời dòng chi tiết giờ, tổng con theo ngày, theo đợt và tổng toàn bộ trong 1 truy vấn. Hàm GROUPING() giúp phân biệt rõ NULL do gộp tổng với NULL dữ liệu.",
+    sql: `-- ROLLUP (Giờ -> Ngày -> Đợt -> Grand Total)
+SELECT CASE
+         WHEN GROUPING(capture_session) = 1 THEN 'GRAND_TOTAL'
+         WHEN GROUPING(full_date) = 1 THEN 'SESSION_SUBTOTAL'
+         WHEN GROUPING(hour_utc) = 1 THEN 'DATE_SUBTOTAL'
+         ELSE 'HOUR_DETAIL'
+       END AS rollup_level,
+       capture_session, full_date, hour_utc,
+       sum(flow_count) AS total_flows,
+       sum(attack_flows) AS attack_flows
+FROM mart.mv_olap_cube
+GROUP BY ROLLUP (capture_session, full_date, hour_utc);
+
+-- SLICE (cắt 1 chiều): WHERE severity = 4
+-- DICE  (nhiều chiều): WHERE capture_session IN (1,2) AND proto IN ('tcp','udp') AND severity >= 3`,
+  },
+  {
+    id: "W",
+    route: "/olap",
+    title: "Analytical SQL — Window Functions (ROW_NUMBER, LAG, NTILE, Pareto)",
+    source: "mart.mv_olap_cube / mart.mv_multi_stage_attackers",
+    question: "Tấn công tăng/giảm bao nhiêu % so với giờ trước? Nhóm IP nào gây ra 80% sự cố?",
+    why: "LAG() đối chiếu giờ trước; AVG() OVER (ROWS 2 PRECEDING) làm mượt xu hướng 3 giờ; SUM() OVER cộng dồn Pareto 80/20; NTILE(4) chia 4 nhóm rủi ro host đích.",
+    sql: `-- Tăng trưởng giờ trước & trung bình trượt 3 giờ
+SELECT capture_session, full_date, hour_utc, attack_flows,
+       LAG(attack_flows) OVER w AS prev_hour,
+       AVG(attack_flows) OVER (PARTITION BY capture_session ORDER BY full_date, hour_utc
+                               ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_avg_3h,
+       SUM(attack_flows) OVER (PARTITION BY capture_session ORDER BY full_date, hour_utc) AS cumulative
+FROM hourly
+WINDOW w AS (PARTITION BY capture_session ORDER BY full_date, hour_utc);`,
+  },
+];

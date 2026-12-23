@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import textwrap
+import time
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard-v2"])
 
@@ -92,9 +93,32 @@ def _repo(request: Request):
 
 async def _fetch(request: Request, query: str, params: list[Any] | None = None) -> list[dict]:
     repo = _repo(request)
-    if hasattr(repo, "_fetch"):
-        return await repo._fetch(query, params)
-    return []
+    if not hasattr(repo, "_fetch"):
+        return []
+    started = time.perf_counter()
+    rows = await repo._fetch(query, params)
+    elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+    trace = getattr(request.state, "sql_trace", None)
+    if trace is None:
+        trace = []
+        request.state.sql_trace = trace
+    trace.append({
+        "sql": textwrap.dedent(query).strip(),
+        "params": [str(p) for p in (params or [])],
+        "rows": len(rows),
+        "elapsed_ms": elapsed_ms,
+    })
+    return rows
+
+
+def _query_meta(request: Request) -> dict[str, Any]:
+    trace = getattr(request.state, "sql_trace", [])
+    total_ms = round(sum(t["elapsed_ms"] for t in trace), 2)
+    return {
+        "total_elapsed_ms": total_ms,
+        "query_count": len(trace),
+        "queries": trace,
+    }
 
 
 def _is_memory(request: Request) -> bool:
@@ -297,6 +321,7 @@ async def dashboard_overview(
         "coverage": coverage,
         "peak_by_count": peak_by_count,
         "peak_by_pct": peak_by_pct,
+        "query_meta": _query_meta(request),
     }
 
 
@@ -397,7 +422,7 @@ async def dashboard_temporal(
         """,
         anom_params,
     )
-    return {"hourly": hourly, "anomaly_minutes": anomaly_minutes}
+    return {"hourly": hourly, "anomaly_minutes": anomaly_minutes, "query_meta": _query_meta(request)}
 
 
 @router.get("/network")
@@ -481,7 +506,7 @@ async def dashboard_network(
             """,
             p_params,
         )
-    return {"protocols": protocols, "ports": ports}
+    return {"protocols": protocols, "ports": ports, "query_meta": _query_meta(request)}
 
 
 @router.get("/hosts")
@@ -561,7 +586,7 @@ async def dashboard_hosts(
             """,
             params,
         )
-    return {"top_sources": top_sources, "top_targets": top_targets}
+    return {"top_sources": top_sources, "top_targets": top_targets, "query_meta": _query_meta(request)}
 
 
 @router.get("/behavior")
@@ -603,7 +628,7 @@ async def dashboard_behavior(
         """,
         params,
     )
-    return {"profiles": profiles, "spikes": spikes}
+    return {"profiles": profiles, "spikes": spikes, "query_meta": _query_meta(request)}
 
 
 @router.get("/olap")
@@ -642,7 +667,7 @@ async def dashboard_olap(
             """,
             params,
         )
-        return {"pivot": pivot, "level": "pivot", "hierarchy": []}
+        return {"pivot": pivot, "level": "pivot", "hierarchy": [], "query_meta": _query_meta(request)}
 
     # Hierarchy: capture_session -> full_date -> hour -> minute
     if capture_session is not None and full_date and hour is not None:
@@ -701,7 +726,7 @@ async def dashboard_olap(
             """,
         )
         level = "capture_session"
-    return {"level": level, "hierarchy": rows, "pivot": []}
+    return {"level": level, "hierarchy": rows, "pivot": [], "query_meta": _query_meta(request)}
 
 
 @router.get("/flows")
@@ -739,4 +764,4 @@ async def dashboard_flows(
         """,
         [*params, limit, offset],
     )
-    return {"items": items, "limit": limit, "offset": offset}
+    return {"items": items, "limit": limit, "offset": offset, "query_meta": _query_meta(request)}

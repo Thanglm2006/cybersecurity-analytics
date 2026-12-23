@@ -8,6 +8,8 @@ import {
   Boxes,
   ChevronRight,
   Clock,
+  Code2,
+  ExternalLink,
   Flame,
   Layers,
   Network,
@@ -15,6 +17,46 @@ import {
   Users,
   X,
 } from "lucide-react";
+
+const DESIGN_URL = import.meta.env.VITE_DESIGN_URL || "https://dw-design.caelestial.cv";
+
+function SqlEvidence({ meta, label = "Truy vấn PostgreSQL thực thi trực tiếp" }) {
+  const [open, setOpen] = useState(false);
+  if (!meta || !meta.queries || meta.queries.length === 0) return null;
+  return (
+    <div className="card" style={{ padding: "10px 14px", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+          <span className="badge badge-sev-1 mono">SQL LIVE</span>
+          <span style={{ color: "var(--text-secondary)" }}>
+            {label} · <strong className="mono">{meta.query_count}</strong> lệnh · <strong className="mono">{meta.total_elapsed_ms} ms</strong>
+          </span>
+        </div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => setOpen((v) => !v)}>
+            <Code2 size={13} /> {open ? "Ẩn lệnh SQL" : "Xem lệnh SQL"}
+          </button>
+          <a className="btn" style={{ padding: "4px 10px", fontSize: 12 }} href={DESIGN_URL} target="_blank" rel="noreferrer">
+            Giải thích ở Thiết kế <ExternalLink size={11} />
+          </a>
+        </div>
+      </div>
+      {open && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+          {meta.queries.map((q, idx) => (
+            <div key={idx} style={{ background: "var(--bg-canvas)", border: "1px solid var(--border-subtle)", borderRadius: 8, padding: "8px 10px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
+                <span className="mono">Query #{idx + 1} · {q.rows} rows · {q.elapsed_ms} ms</span>
+                {q.params && q.params.length > 0 && <span className="mono">params: [{q.params.join(", ")}]</span>}
+              </div>
+              <pre className="mono" style={{ margin: 0, fontSize: 11.5, color: "#7dd3fc", overflowX: "auto", whiteSpace: "pre-wrap" }}>{q.sql}</pre>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 import {
   fetchDashboardBehavior,
   fetchDashboardFlows,
@@ -187,6 +229,7 @@ export function MainOverviewPage({ filters, searchString }) {
           );
         })}
       </div>
+      <SqlEvidence meta={overview.data?.query_meta} label="KPI & độ phủ lấy trực tiếp từ PostgreSQL" />
     </>
   );
 }
@@ -285,6 +328,7 @@ export function AttackAnalysisPage({ filters, setFilter }) {
           </table>
         </div>
       </div>
+      <SqlEvidence meta={overview.data?.query_meta} label="A. Attack Analysis (COUNT/SUM theo attack_cat)" />
     </>
   );
 }
@@ -371,6 +415,7 @@ export function TemporalAnalysisPage({ filters }) {
         <h3 className="card-title">Heatmap Ngày × Giờ (UTC)</h3>
         {temporal.isLoading ? <LoadingCard lines={5} /> : <EChartBox option={heatmapOption} height={260} />}
       </div>
+      <SqlEvidence meta={temporal.data?.query_meta} label="B. Temporal Analysis (GROUP BY session/date/hour & 3σ)" />
     </>
   );
 }
@@ -434,6 +479,7 @@ export function NetworkTrafficPage({ filters, setFilter }) {
           </div>
         </div>
       )}
+      <SqlEvidence meta={network.data?.query_meta} label="C. Network Traffic (Protocol & Top 15 Destination Port)" />
     </>
   );
 }
@@ -497,6 +543,7 @@ export function HostsAnalysisPage({ filters, setFilter, searchString }) {
           </div>
         </div>
       )}
+      <SqlEvidence meta={hosts.data?.query_meta} label="D. Source & Destination (Top 10 IP tấn công & bị nhắm)" />
     </>
   );
 }
@@ -572,6 +619,7 @@ export function BehaviorAnalysisPage({ filters }) {
           </div>
         )}
       </div>
+      <SqlEvidence meta={behavior.data?.query_meta} label="E. Behavior Analysis (percentile_cont 0.5/0.95 & z-score > 3σ)" />
       <DrillModal drillModal={drillModal} filters={filters} onClose={() => setDrillModal(null)} />
     </>
   );
@@ -676,6 +724,7 @@ export function OlapMainPage({ filters }) {
           </>
         )}
       </div>
+      <SqlEvidence meta={olap.data?.query_meta} label="F. OLAP (Hierarchy Drill-down/Roll-up & Pivot)" />
       <DrillModal drillModal={drillModal} filters={filters} onClose={() => setDrillModal(null)} />
     </>
   );
