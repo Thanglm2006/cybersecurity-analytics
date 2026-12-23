@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from backend.app.api.dashboard_routes import router as dashboard_router
 from backend.app.api.deps import FilterValidationError
+from backend.app.api.fuzzy_routes import router as fuzzy_router
 from backend.app.api.routes import router
 from backend.app.core.config import get_settings
 from backend.app.repositories.postgres import PostgresRepository
@@ -34,7 +35,7 @@ def create_app(repository=None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "PATCH", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
 
@@ -81,6 +82,7 @@ def create_app(repository=None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(dashboard_router)
+    app.include_router(fuzzy_router)
     return app
 
 

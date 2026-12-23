@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { Check, Copy, ShieldBan, ShieldCheck, ShieldQuestion, Siren, Terminal } from "lucide-react";
 import { fetchPlaybook, fetchResponseIncidents, patchIncidentTriage } from "../api/soc.js";
+import { FuzzyResponsePanel } from "../components/FuzzyResponsePanel.jsx";
 import { SeverityBadge, formatBytes, formatNumber } from "../components/SeverityBadge.jsx";
 import { EmptyState, ErrorState, LoadingCard } from "../components/StateView.jsx";
 
@@ -103,12 +104,18 @@ export function IncidentResponsePage({ filters, searchString }) {
     <>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Phát hiện, xếp ưu tiên & Xử lý tấn công (SOC Playbook)</h1>
+          <h1 className="page-title">Phát hiện, xếp ưu tiên &amp; Xử lý tấn công (Fuzzy Logic + Playbook)</h1>
           <p className="page-desc">
-            Áp dụng đúng công thức trong tài liệu: <code className="mono">điểm ưu tiên = độ tin cậy × severity × trọng số tài sản</code>, gộp sự cố 5 phút, chọn Playbook và lưu trạng thái xử lý vào PostgreSQL.
+            Kết hợp hệ suy diễn mờ <strong>Mamdani Fuzzy Logic</strong> (kiểu tấn công × số lần tấn công) và Playbook ứng cứu sự cố 5 phút lưu vào PostgreSQL.
           </p>
         </div>
       </div>
+
+      <FuzzyResponsePanel
+        captureSession={filters?.capture_session}
+        assetWeight={assetWeight}
+        onAssetWeightChange={setAssetWeight}
+      />
 
       <div className="kpi-grid">
         <div className="card">

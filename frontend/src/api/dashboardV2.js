@@ -41,3 +41,13 @@ export async function fetchDashboardFlows(params) {
   const { data } = await apiClient.get("/api/v1/dashboard/flows", { params: buildQueryParams(params) });
   return data;
 }
+
+export async function simulateFuzzyResponse(payload) {
+  const { data } = await apiClient.post("/api/v1/response/fuzzy/simulate", payload);
+  return data;
+}
+
+export async function fetchFuzzyLive(params) {
+  const { data } = await apiClient.get("/api/v1/response/fuzzy/live", { params: buildQueryParams(params) });
+  return data;
+}
