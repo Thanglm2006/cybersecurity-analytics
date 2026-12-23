@@ -1,4 +1,4 @@
-export const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "https://dw.caelestial.store";
+export const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || "https://dw.caelestial.cv";
 
 export const TABLES = {
   dim_date: {

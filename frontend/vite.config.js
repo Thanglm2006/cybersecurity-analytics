@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5200,
-    allowedHosts: ["dw.caelestial.store", "localhost", "127.0.0.1"],
+    allowedHosts: ["dw.caelestial.cv", "localhost", "127.0.0.1"],
     proxy: {
       "/api": {
         target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8091",

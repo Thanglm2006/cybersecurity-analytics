@@ -7,8 +7,7 @@ export default defineConfig({
     port: 5201,
     allowedHosts: [
       "dw-design.caelestial.cv",
-      "dw-design.caelestial.store",
-      "dw.caelestial.store",
+      "dw.caelestial.cv",
       "localhost",
       "127.0.0.1",
     ],
