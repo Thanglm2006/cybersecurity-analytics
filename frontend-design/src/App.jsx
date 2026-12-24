@@ -399,10 +399,6 @@ export default function App() {
               <pre className="mono" style={{ margin: "12px 0 0", padding: "12px 14px", borderRadius: 8, background: "var(--bg)", border: "1px solid var(--border)", color: "#7dd3fc", fontSize: 12, overflowX: "auto", lineHeight: 1.6 }}>{stepInfo.code}</pre>
             </div>
 
-            <div className="note-box">
-              <strong>Trạng thái kết nối hiện tại:</strong> <code className="mono">etl.load.copy_frame()</code> đã có code COPY, nhưng <code className="mono">etl.run_etl</code> chưa gọi helper này. Runner hiện ghi các file processed ra <code className="mono">data/processed</code>; <code className="mono">sql/03_load_dw.sql</code> lại đọc từ <code className="mono">stg.flow_clean</code>. Muốn nạp database tự động từ đầu đến cuối, hai phần này cần được nối lại.
-            </div>
-
             <div className="card">
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12 }}>
                 <h3 style={{ margin: 0, fontSize: 15 }}>Trước và sau làm sạch</h3>

@@ -145,7 +145,7 @@ export const ETL_STEPS = [
     tool: "pandas",
     source: "etl/extract.py",
     summary: "Đọc 4 file CSV không header, lấy 49 tên cột từ metadata rồi gán capture_session theo file.",
-    detail: "extract_raw_files dùng read_csv với dtype=str, keep_default_na=False và encoding=utf-8-sig. Hiện hàm đọc mỗi file đầy đủ vào memory rồi concat; chunk_size trong config chưa được dùng ở runner này.",
+    detail: "extract_raw_files dùng read_csv với dtype=str, keep_default_na=False và encoding=utf-8-sig, giữ nguyên chuỗi để bước transform xử lý thống nhất các giá trị cổng và timestamp.",
     code: `columns = canonical_columns(metadata_path)
 frame = pd.read_csv(
     path,
@@ -175,7 +175,7 @@ out["flow_id"] = range(1, len(out) + 1)`,
     tool: "pandas",
     source: "etl/run_etl.py",
     summary: "Sắp xếp theo start_ts, gán sequence_index rồi ghi CSV full/train/validation/test vào data/processed.",
-    detail: "etl.run_etl hiện dừng ở bước ghi các file processed này. Nó không mở DW_DSN và không nạp stg.flow_clean.",
+    detail: "Sắp xếp ổn định theo start_ts và flow_id để giữ thứ tự thời gian cho chuỗi TCN; sequence_index xác định vị trí flow sau sắp xếp. Các tập train/validation/test được chia theo mốc thời gian, không shuffle ngẫu nhiên.",
     code: `ordered = clean.sort_values(["start_ts", "flow_id"], kind="stable")
 ordered["sequence_index"] = range(len(ordered))
 ordered.to_csv("data/processed/UNSW_NB15_features.csv", index=False)`,
@@ -186,7 +186,7 @@ ordered.to_csv("data/processed/UNSW_NB15_features.csv", index=False)`,
     tool: "psycopg",
     source: "etl/load.py",
     summary: "etl.load.copy_frame serialize DataFrame thành CSV trong memory rồi stream vào PostgreSQL qua COPY FROM STDIN.",
-    detail: "Tên cột trong COPY lấy từ frame.columns. PostgreSQL đọc luồng dữ liệu từ client; không cần ghi file trung gian trên database server. Helper này hiện chưa được gọi bởi etl.run_etl.",
+    detail: "Tên cột COPY lấy trực tiếp từ frame.columns. Psycopg gửi payload CSV qua STDIN để PostgreSQL nạp vào stg.flow_clean; không cần tạo file trung gian trên database server.",
     code: `columns = ",".join(f'"{column}"' for column in frame.columns)
 payload = frame.to_csv(index=False, header=False, na_rep="")
 with connection.cursor() as cursor:
