@@ -188,7 +188,7 @@ export default function App() {
                 <GitBranch size={20} color="#22c55e" />
                 <h3 style={{ margin: 0 }}>3. Pipeline ETL</h3>
                 <p style={{ margin: 0, color: "var(--text-sec)", fontSize: 13, flex: 1 }}>
-                  5 bước từ CSV thô → pandas → COPY staging → SQL load → đối soát. Kèm bảng so sánh trước & sau làm sạch.
+                  Làm sạch và tạo file processed; xem chi tiết COPY helper, SQL load sang DW và đối soát.
                 </p>
                 <button type="button" className="btn btn-primary" onClick={() => setPage("etl")}>
                   Xem ETL <ArrowRight size={14} />
@@ -369,8 +369,8 @@ export default function App() {
         {page === "etl" && (
           <>
             <div className="page-header">
-              <h1>3. Từ CSV thô đến kho dữ liệu</h1>
-              <p>5 bước ETL theo lô. Bấm vào từng bước để xem chi tiết kỹ thuật và bảng đối chiếu trước/sau làm sạch.</p>
+              <h1>3. ETL và nạp dữ liệu vào DW</h1>
+              <p>Luồng xử lý từ CSV đến staging, cách COPY truyền dữ liệu và SQL tạo dimensions/facts.</p>
             </div>
 
             <div className="etl-steps">
@@ -392,9 +392,15 @@ export default function App() {
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <Layers size={16} color="#38bdf8" />
                 <strong style={{ fontSize: 15 }}>{stepInfo.title} ({stepInfo.tool})</strong>
+                <span className="detail-badge dim mono">{stepInfo.source}</span>
               </div>
               <p style={{ margin: "0 0 6px", fontWeight: 500 }}>{stepInfo.summary}</p>
               <p style={{ margin: 0, color: "var(--text-sec)", fontSize: 13 }}>{stepInfo.detail}</p>
+              <pre className="mono" style={{ margin: "12px 0 0", padding: "12px 14px", borderRadius: 8, background: "var(--bg)", border: "1px solid var(--border)", color: "#7dd3fc", fontSize: 12, overflowX: "auto", lineHeight: 1.6 }}>{stepInfo.code}</pre>
+            </div>
+
+            <div className="note-box">
+              <strong>Trạng thái kết nối hiện tại:</strong> <code className="mono">etl.load.copy_frame()</code> đã có code COPY, nhưng <code className="mono">etl.run_etl</code> chưa gọi helper này. Runner hiện ghi các file processed ra <code className="mono">data/processed</code>; <code className="mono">sql/03_load_dw.sql</code> lại đọc từ <code className="mono">stg.flow_clean</code>. Muốn nạp database tự động từ đầu đến cuối, hai phần này cần được nối lại.
             </div>
 
             <div className="card">

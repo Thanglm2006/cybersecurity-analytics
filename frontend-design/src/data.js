@@ -143,36 +143,79 @@ export const ETL_STEPS = [
     id: 1,
     title: "1. Extract",
     tool: "pandas",
-    summary: "Đọc 4 file raw CSV theo khối 100.000 dòng, gán tên cột chuẩn từ file NUSW-NB15_features.csv (cp1252).",
-    detail: "Xử lý UTF-8 BOM ở file 1 bằng encoding='utf-8-sig', giữ nguyên toàn bộ kiểu chuỗi để tránh pandas tự ép kiểu sai ở cột cổng dạng hex. Chuẩn hóa tên cột lỗi 'ct_src_ ltm' (trường 44) thành 'ct_src_ltm'.",
+    source: "etl/extract.py",
+    summary: "Đọc 4 file CSV không header, lấy 49 tên cột từ metadata rồi gán capture_session theo file.",
+    detail: "extract_raw_files dùng read_csv với dtype=str, keep_default_na=False và encoding=utf-8-sig. Hiện hàm đọc mỗi file đầy đủ vào memory rồi concat; chunk_size trong config chưa được dùng ở runner này.",
+    code: `columns = canonical_columns(metadata_path)
+frame = pd.read_csv(
+    path,
+    header=None,
+    names=columns,
+    dtype=str,
+    keep_default_na=False,
+    encoding="utf-8-sig",
+)`,
   },
   {
     id: 2,
     title: "2. Transform",
     tool: "pandas",
-    summary: "Chuẩn hóa cổng, chuỗi, giá trị trống; tính capture_session; đánh dấu dòng trùng lặp và gắn cờ dq_flags.",
-    detail: "Cổng hex (vd 0x000b) chuyển sang thập phân (11); cổng '-' hoặc ngoài 0..65535 thành -1 và bật cờ dq_flags=1. Cờ HTTP/FTP trống điền 0 (dq_flags=2). Gộp 'Backdoor' → 'Backdoors', 'service=-' → 'none'. Trùng 100% vẫn giữ lại và gắn is_duplicate=true.",
+    source: "etl/transform.py",
+    summary: "Chuẩn hóa text, protocol/state/service, chuyển cổng hex sang số và đánh dấu flow trùng.",
+    detail: "Cổng lỗi/không có được chuẩn hóa thành -1; service rỗng thành none; attack category Backdoor đổi thành Backdoors. Hash tổ hợp IP/cổng/protocol/thời gian dùng để đánh dấu duplicate. Flow vẫn được giữ lại.",
+    code: `out["dsport"] = out["dsport"].map(parse_port)
+out["proto"] = out["proto"].str.lower()
+out["state"] = out["state"].str.upper()
+out["is_duplicate"] = duplicate_flags
+out["flow_id"] = range(1, len(out) + 1)`,
   },
   {
     id: 3,
-    title: "3. Staging",
-    tool: "COPY",
-    summary: "Nạp dữ liệu sạch đã chuẩn hóa vào bảng tạm stg.flow_clean bằng PostgreSQL COPY tốc độ cao.",
-    detail: "Bảng stg.flow_clean không có khóa ngoại để tăng tốc nạp theo lô và được TRUNCATE sạch trước mỗi lần nạp lại, đảm bảo tính idempotent.",
+    title: "3. Sort & split",
+    tool: "pandas",
+    source: "etl/run_etl.py",
+    summary: "Sắp xếp theo start_ts, gán sequence_index rồi ghi CSV full/train/validation/test vào data/processed.",
+    detail: "etl.run_etl hiện dừng ở bước ghi các file processed này. Nó không mở DW_DSN và không nạp stg.flow_clean.",
+    code: `ordered = clean.sort_values(["start_ts", "flow_id"], kind="stable")
+ordered["sequence_index"] = range(len(ordered))
+ordered.to_csv("data/processed/UNSW_NB15_features.csv", index=False)`,
   },
   {
     id: 4,
-    title: "4. Load",
-    tool: "SQL",
-    summary: "Nạp các dimension trước, sau đó nạp fact_connection và các fact quan sát/nhãn.",
-    detail: "fact_app_activity chỉ nạp luồng HTTP/FTP hoặc có hoạt động ứng dụng; fact_security_event chỉ nạp luồng label=1. Kết quả Temporal TCN được ghi riêng vào fact_temporal_detection sau bước scoring.",
+    title: "4. COPY helper",
+    tool: "psycopg",
+    source: "etl/load.py",
+    summary: "etl.load.copy_frame serialize DataFrame thành CSV trong memory rồi stream vào PostgreSQL qua COPY FROM STDIN.",
+    detail: "Tên cột trong COPY lấy từ frame.columns. PostgreSQL đọc luồng dữ liệu từ client; không cần ghi file trung gian trên database server. Helper này hiện chưa được gọi bởi etl.run_etl.",
+    code: `columns = ",".join(f'"{column}"' for column in frame.columns)
+payload = frame.to_csv(index=False, header=False, na_rep="")
+with connection.cursor() as cursor:
+    with cursor.copy(
+        f"COPY {table} ({columns}) FROM STDIN WITH (FORMAT csv)"
+    ) as copy:
+        copy.write(payload)`,
   },
   {
     id: 5,
-    title: "5. Đối soát",
+    title: "5. SQL load & reconcile",
     tool: "SQL",
-    summary: "Kiểm tra số dòng, tính toàn vẹn khóa ngoại, dải cổng và đối chiếu tổng số từng loại tấn công.",
-    detail: "Gate bắt buộc: fact_connection = 2.540.047, fact_security_event = 321.283, invalid_ports = 0, duplicate_flow_ids = 0, orphan_fact_rows = 0. Ghi nhận chênh lệch đã biết 3 dòng normal với LIST_EVENTS.",
+    source: "sql/03_load_dw.sql · sql/06_reconcile.sql",
+    summary: "03_load_dw.sql đọc stg.flow_clean để nạp dimensions rồi các fact; 06_reconcile.sql đối chiếu sau nạp.",
+    detail: "SQL load dùng surrogate keys để tạo fact_connection, rồi tách traffic, transport, app, threat context và ground-truth attack events. `fact_temporal_detection` được ghi riêng khi scoring TCN.",
+    code: `INSERT INTO dw.fact_connection
+SELECT s.flow_id,
+       to_char(s.stime AT TIME ZONE 'UTC', 'YYYYMMDD')::int,
+       extract(hour FROM s.stime AT TIME ZONE 'UTC')::int * 100
+         + extract(minute FROM s.stime AT TIME ZONE 'UTC')::int,
+       s.stime, s.ltime, hs.host_key, hd.host_key, s.sport, s.dsport,
+       p.protocol_key, sv.service_key, st.state_key, s.dur,
+       s.is_duplicate, s.dq_flags
+FROM stg.flow_clean s
+JOIN dw.dim_host hs ON hs.ip = s.srcip::inet
+JOIN dw.dim_host hd ON hd.ip = s.dstip::inet
+JOIN dw.dim_protocol p ON p.proto = s.proto
+JOIN dw.dim_service sv ON sv.service = s.service
+JOIN dw.dim_state st ON st.state = s.state;`,
   },
 ];
 
