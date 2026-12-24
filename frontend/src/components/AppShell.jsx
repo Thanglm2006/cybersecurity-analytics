@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { to: "/attack-insights", label: "Thời điểm & mục tiêu", icon: Clock },
   { to: "/sources-targets", label: "Nguồn & mục tiêu", icon: Crosshair },
   { to: "/investigation", label: "Điều tra IP", icon: Search },
-  { to: "/detection-performance", label: "Hiệu quả phát hiện", icon: Activity },
+  { to: "/temporal-tcn", label: "Phát hiện theo luồng", icon: Activity },
 ];
 
 export function AppShell({ filters, setFilter, resetFilters, searchString, children }) {

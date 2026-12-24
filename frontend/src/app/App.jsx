@@ -2,6 +2,7 @@ import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { DashboardShell, useDashboardFilters } from "../components/DashboardShell.jsx";
 import { AttackInsightsPage } from "../pages/AttackInsightsPage.jsx";
+import { DetectionPerformancePage } from "../pages/DetectionPerformancePage.jsx";
 import {
   AttackAnalysisPage,
   BehaviorAnalysisPage,
@@ -11,12 +12,12 @@ import {
   OlapMainPage,
   TemporalAnalysisPage,
 } from "../pages/DashboardPages.jsx";
-import { DetectionPerformancePage } from "../pages/DetectionPerformancePage.jsx";
 import { IncidentResponsePage } from "../pages/IncidentResponsePage.jsx";
 import { InvestigationPage } from "../pages/InvestigationPage.jsx";
 import { OlapAnalyticsPage } from "../pages/OlapAnalyticsPage.jsx";
 import { OverviewPage } from "../pages/OverviewPage.jsx";
 import { SourcesTargetsPage } from "../pages/SourcesTargetsPage.jsx";
+import { TemporalTcnPage } from "../pages/TemporalTcnPage.jsx";
 import { ThreatHuntingPage } from "../pages/ThreatHuntingPage.jsx";
 
 function mapToLegacyFilters(f) {
@@ -57,6 +58,7 @@ export default function App() {
         <Route path="/olap" element={<Navigate to="/olap-main" replace />} />
         <Route path="/sources-targets" element={<SourcesTargetsPage filters={legacyFilters} searchString={searchString} />} />
         <Route path="/investigation" element={<InvestigationPage filters={legacyFilters} />} />
+        <Route path="/temporal-tcn" element={<TemporalTcnPage />} />
         <Route path="/detection-performance" element={<DetectionPerformancePage filters={legacyFilters} searchString={searchString} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

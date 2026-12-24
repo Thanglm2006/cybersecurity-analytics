@@ -7,6 +7,7 @@ cd "$ROOT_DIR"
 DW_DSN="${DW_DSN:-postgresql://dw_user:dw_password@localhost:5432/unsw_nb15}"
 DW_API_DW_DSN="${DW_API_DW_DSN:-postgresql://soc_api_ro:soc_api_readonly_change_me@localhost:5432/unsw_nb15}"
 DW_API_CORS_ORIGINS="${DW_API_CORS_ORIGINS:-http://localhost:5200,http://localhost:5201,https://dw.caelestial.cv,https://dw-design.caelestial.cv}"
+TEMPORAL_TCN_MODEL_PATH="${TEMPORAL_TCN_MODEL_PATH:-$ROOT_DIR/models/unsw_nb15_temporal_tcn.pt}"
 PG_CONTAINER="${PG_CONTAINER:-unsw-nb15-postgres}"
 LOG_DIR="$ROOT_DIR/logs"
 FORCE_ETL=0
@@ -55,6 +56,11 @@ else
   echo "    OK: Python dependencies already installed."
 fi
 
+if ! python3 -c "import torch" >/dev/null 2>&1; then
+  echo "    Installing CPU PyTorch for TemporalMultiTaskTCN inference..."
+  python3 -m pip install --user torch --index-url https://download.pytorch.org/whl/cpu
+fi
+
 echo "==> [4/7] Applying DDL & checking warehouse data..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/01_ddl.sql >/dev/null
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/02_seed_dimensions.sql >/dev/null
@@ -91,14 +97,19 @@ DW_DSN="$DW_DSN" python3 -m etl.load_events
 echo "    Running reconciliation check..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/06_reconcile.sql
 
-echo "==> [5/7] Scoring Temporal TCN into dw.fact_temporal_detection..."
-TCN_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_temporal_detection WHERE model_version = 'unsw_nb15_temporal_tcn';" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
-if [[ "$FORCE_TCN" -eq 1 || "${TCN_ROWS:-0}" -lt "${FC_ROWS:-0}" ]]; then
-  DW_DSN="$DW_DSN" python3 -m ml.evaluate_raw_capture \
-    data/raw/UNSW-NB15_1.csv data/raw/UNSW-NB15_2.csv \
-    data/raw/UNSW-NB15_3.csv data/raw/UNSW-NB15_4.csv --score-to-warehouse
+echo "==> [5/7] Checking and scoring Temporal TCN..."
+if [[ ! -f "$TEMPORAL_TCN_MODEL_PATH" ]]; then
+  echo "    WARNING: Missing $TEMPORAL_TCN_MODEL_PATH; skipping TCN scoring."
 else
-  echo "    OK: TCN predictions already cover the loaded flows (use --force-tcn to rescore)."
+  echo "    OK: Found $TEMPORAL_TCN_MODEL_PATH (served via /api/v1/tcn/*)."
+  TCN_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_temporal_detection WHERE model_version = 'unsw_nb15_temporal_tcn';" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
+  if [[ "$FORCE_TCN" -eq 1 || "${TCN_ROWS:-0}" -lt "${FC_ROWS:-0}" ]]; then
+    DW_DSN="$DW_DSN" TEMPORAL_TCN_MODEL_PATH="$TEMPORAL_TCN_MODEL_PATH" python3 -m ml.evaluate_raw_capture \
+      data/raw/UNSW-NB15_1.csv data/raw/UNSW-NB15_2.csv \
+      data/raw/UNSW-NB15_3.csv data/raw/UNSW-NB15_4.csv --score-to-warehouse
+  else
+    echo "    OK: TCN predictions already cover the loaded flows (use --force-tcn to rescore)."
+  fi
 fi
 
 echo "==> [6/7] Building frontend apps (hashed bundles, immune to Cloudflare cache)..."
@@ -120,6 +131,7 @@ if [[ -f "$ROOT_DIR/stop_all.sh" ]]; then
 fi
 
 nohup env DW_API_DW_DSN="$DW_API_DW_DSN" DW_API_CORS_ORIGINS="$DW_API_CORS_ORIGINS" \
+  TEMPORAL_TCN_MODEL_PATH="$TEMPORAL_TCN_MODEL_PATH" \
   python3 -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8091 \
   > "$LOG_DIR/backend.log" 2>&1 &
 echo $! > "$LOG_DIR/backend.pid"

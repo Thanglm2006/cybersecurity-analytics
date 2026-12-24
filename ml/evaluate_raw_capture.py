@@ -29,7 +29,9 @@ from etl.transform import transform_frame
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = ROOT / "models" / "unsw_nb15_temporal_tcn.pt"
+DEFAULT_MODEL = Path(
+    os.getenv("TEMPORAL_TCN_MODEL_PATH", str(ROOT / "models" / "unsw_nb15_temporal_tcn.pt"))
+)
 DEFAULT_METADATA = ROOT / "data" / "metadata" / "NUSW-NB15_features.csv"
 
 

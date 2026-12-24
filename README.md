@@ -15,8 +15,8 @@ Official dataset source: [The UNSW-NB15 Dataset - UNSW Research](https://researc
 | Warehouse SQL | `sql/` | DDL, seed dimensions, DW load, SOC/Temporal TCN `mart` views, read-only API role (`soc_api_ro`), reconciliation gates |
 | Batch ETL | `etl/` | Chunked pandas extract, cleaning, port hex parsing, duplicate flagging, PostgreSQL `COPY` load |
 | Temporal TCN | `ml/`, `models/` | Evaluate the saved temporal TCN on raw captures and batch-write per-flow window predictions to `dw.fact_temporal_detection` |
-| Backend API | `backend/` | Read-only FastAPI service reading exclusively from `mart.*`, OpenAPI `/docs`, request logging, CORS allowlist |
-| SOC Dashboard | `frontend/` | React + Vite + ECharts + TanStack Query/Table + Zod, 11 dashboard pages with URL-synced filters |
+| Backend API | `backend/` | Read-only warehouse endpoints plus Temporal TCN sample/upload inference endpoints, OpenAPI `/docs`, request logging, CORS allowlist |
+| SOC Dashboard | `frontend/` | React + Vite + ECharts + TanStack Query/Table + Zod, 12 dashboard pages with URL-synced filters |
 | Tests & Reports | `tests/`, `reports/` | ETL transform and API contract tests, audit and reconciliation JSON reports |
 
 ## Warehouse Data Model
@@ -116,7 +116,7 @@ materialized views join or aggregate these facts for the dashboard.
    npm install
    npm run dev
    ```
-   Routes: `/overview`, `/sources-targets`, `/investigation`, `/detection-performance`
+   Routes include `/temporal-tcn` for direct sample/upload inference and `/detection-performance` for warehouse-scored flows.
 
 6. **Run Tests**:
    ```bash

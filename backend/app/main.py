@@ -13,6 +13,7 @@ from backend.app.api.dashboard_routes import router as dashboard_router
 from backend.app.api.deps import FilterValidationError
 from backend.app.api.fuzzy_routes import router as fuzzy_router
 from backend.app.api.routes import router
+from backend.app.api.tcn_routes import router as tcn_router
 from backend.app.core.config import get_settings
 from backend.app.repositories.postgres import PostgresRepository
 
@@ -36,7 +37,7 @@ def create_app(repository=None) -> FastAPI:
         allow_origins=settings.allowed_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-Filename"],
     )
 
     @app.middleware("http")
@@ -83,6 +84,7 @@ def create_app(repository=None) -> FastAPI:
     app.include_router(router)
     app.include_router(dashboard_router)
     app.include_router(fuzzy_router)
+    app.include_router(tcn_router)
     return app
 
 
