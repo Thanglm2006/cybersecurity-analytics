@@ -1,4 +1,4 @@
-TRUNCATE dw.fact_detection, dw.fact_security_event, dw.fact_threat_context,
+TRUNCATE dw.fact_temporal_detection, dw.fact_security_event, dw.fact_threat_context,
   dw.fact_app_activity, dw.fact_transport_behavior, dw.fact_traffic_volume,
   dw.fact_connection RESTART IDENTITY;
 

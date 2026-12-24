@@ -35,9 +35,8 @@ const NODES = [
   { id: "fact_app_activity", x: 380, y: 214, w: 152, h: 40 },
   { id: "fact_threat_context", x: 544, y: 214, w: 168, h: 40 },
   { id: "fact_security_event", x: 118, y: 312, w: 174, h: 42 },
-  { id: "fact_detection", x: 344, y: 312, w: 154, h: 42 },
+  { id: "fact_temporal_detection", x: 326, y: 312, w: 190, h: 42 },
   { id: "dim_attack_category", x: 118, y: 404, w: 174, h: 38 },
-  { id: "dim_model", x: 344, y: 404, w: 154, h: 38 },
   { id: "ref_attack_event", x: 538, y: 356, w: 174, h: 44 },
 ];
 
@@ -53,10 +52,9 @@ const EDGES = [
   ["fact_connection", "fact_app_activity"],
   ["fact_connection", "fact_threat_context"],
   ["fact_connection", "fact_security_event"],
-  ["fact_connection", "fact_detection"],
+  ["fact_connection", "fact_temporal_detection"],
   ["dim_attack_category", "fact_security_event"],
-  ["dim_attack_category", "fact_detection"],
-  ["dim_model", "fact_detection"],
+  ["dim_attack_category", "fact_temporal_detection"],
 ];
 
 function nodeCenter(id) {
@@ -66,7 +64,7 @@ function nodeCenter(id) {
 
 const PAGES = [
   { id: "overview", label: "Tổng quan thiết kế", icon: Home },
-  { id: "schema", label: "1. Schema (Star)", icon: Database },
+  { id: "schema", label: "1. Galaxy Schema", icon: Database },
   { id: "etl", label: "2. Pipeline ETL", icon: GitBranch },
   { id: "domains", label: "3. Miền phân tích", icon: Compass },
 ];
@@ -145,7 +143,7 @@ export default function App() {
               <div className="card">
                 <div className="kpi-label">Số thuộc tính dữ liệu</div>
                 <div className="kpi-value">49</div>
-                <div className="kpi-foot">Tách thành 7 bảng fact & 8 dimension</div>
+                <div className="kpi-foot">7 bảng fact & 7 dimension</div>
               </div>
               <div className="card">
                 <div className="kpi-label">Loại tấn công</div>
@@ -161,15 +159,15 @@ export default function App() {
               <ArrowRight size={16} color="#38bdf8" />
               <span className="pipe-node">PostgreSQL (stg → dw → mart)</span>
               <ArrowRight size={16} color="#38bdf8" />
-              <span className="pipe-node">Phân tích &amp; mô hình ML</span>
+              <span className="pipe-node">Phân tích &amp; Temporal TCN</span>
             </div>
 
             <div className="quick-grid">
               <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <Database size={20} color="#3b82f6" />
-                <h3 style={{ margin: 0 }}>1. Star Schema</h3>
+                <h3 style={{ margin: 0 }}>1. Galaxy Schema</h3>
                 <p style={{ margin: 0, color: "var(--text-sec)", fontSize: 13, flex: 1 }}>
-                  Một kết nối, nhiều góc nhìn nghiệp vụ. Sơ đồ tương tác cho phép bấm vào từng bảng để xem cột tiêu biểu và liên kết.
+                  Nhiều bảng fact chia sẻ dimension và liên kết qua flow_id. Sơ đồ tương tác cho phép bấm vào từng bảng để xem cột tiêu biểu và liên kết.
                 </p>
                 <button type="button" className="btn btn-primary" onClick={() => setPage("schema")}>
                   Xem Schema <ArrowRight size={14} />
@@ -215,7 +213,7 @@ export default function App() {
                   <span className="legend-item"><span className="swatch" style={{ border: "1.5px dashed #eab308", background: "transparent" }} /> Tham chiếu đứng riêng</span>
                 </div>
 
-                <svg viewBox="0 0 730 460" className="schema-svg" role="img" aria-label="Sơ đồ Star Schema UNSW-NB15">
+                <svg viewBox="0 0 730 460" className="schema-svg" role="img" aria-label="Sơ đồ Galaxy Schema UNSW-NB15">
                   {EDGES.map(([from, to]) => {
                     const a = nodeCenter(from);
                     const b = nodeCenter(to);

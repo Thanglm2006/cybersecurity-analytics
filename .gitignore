@@ -42,8 +42,9 @@ frontend/dist/
 frontend-design/node_modules/
 frontend-design/dist/
 
-# ML artifacts (large binaries)
+# Legacy non-TCN model artifacts
 models/*.joblib
+models/unsw_nb15_ft_transformer.pt
 
 # IDE and operating system files
 .idea/

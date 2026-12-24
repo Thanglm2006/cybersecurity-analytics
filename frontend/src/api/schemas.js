@@ -109,13 +109,12 @@ export const AlertPageSchema = z.object({
   items: z.array(
     z.object({
       flow_id: z.number(),
-      model_key: z.number().nullable().optional(),
-      model_name: z.string().nullable().optional(),
+      model_version: z.string().nullable().optional(),
+      sequence_length: z.number().nullable().optional(),
       scored_at: z.string(),
-      attack_score: z.number().nullable().optional(),
-      anomaly_score: z.number().nullable().optional(),
+      attack_probability: z.number().nullable().optional(),
+      threshold: z.number().nullable().optional(),
       is_alert: z.boolean().nullable().optional(),
-      priority: z.number().nullable().optional(),
       start_ts: z.string(),
       capture_session: z.number().nullable().optional(),
       source_ip: z.string(),
@@ -144,10 +143,10 @@ export const SocRulesSchema = z.array(
 export const ModelPerformanceSchema = z.object({
   metrics: z.array(
     z.object({
-      model_key: z.number(),
       model_name: z.string().nullable().optional(),
       model_version: z.string().nullable().optional(),
       model_task: z.string().nullable().optional(),
+      sequence_length: z.number().nullable().optional(),
       threshold: z.number().nullable().optional(),
       scored_count: z.number(),
       alert_count: z.number(),
@@ -161,7 +160,6 @@ export const ModelPerformanceSchema = z.object({
       false_alerts_per_hour: z.number().default(0),
     })
   ),
-  offline_evaluation: z.record(z.any()).nullable().optional(),
 });
 
 export const MitreTacticsSchema = z.array(

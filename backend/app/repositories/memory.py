@@ -100,7 +100,7 @@ class InMemoryRepository:
         ]
 
     async def model_performance(self, filters: FilterParams):
-        return {"metrics": [], "offline_evaluation": None}
+        return {"metrics": []}
 
     async def mitre_tactics(self, filters: FilterParams):
         return [

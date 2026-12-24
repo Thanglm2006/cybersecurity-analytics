@@ -19,8 +19,7 @@ def test_all_read_routes_return_contracts(client):
     assert client.get("/api/v1/alerts").json()["items"] == []
     assert client.get("/api/v1/soc-rules").json()[0]["rule"] == "port_scan"
     perf = client.get("/api/v1/model-performance").json()
-    assert perf["metrics"] == []
-    assert "offline_evaluation" in perf
+    assert isinstance(perf["metrics"], list)
     assert client.get("/api/v1/security/mitre").json()[0]["tactic"] == "Reconnaissance"
     assert client.get("/api/v1/security/multi-stage").json()[0]["tactic_count"] == 2
     assert "East-West" in client.get("/api/v1/security/network-posture").json()[0]["direction"] or "Ingress" in client.get("/api/v1/security/network-posture").json()[0]["direction"]

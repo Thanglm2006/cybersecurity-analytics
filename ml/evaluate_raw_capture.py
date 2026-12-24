@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -185,6 +186,7 @@ def evaluate_files(
     metadata_path: Path = DEFAULT_METADATA,
     output_path: Path | None = None,
     batch_size: int = 256,
+    warehouse_dsn: str | None = None,
 ) -> dict[str, Any]:
     if not model_path.is_file():
         raise FileNotFoundError(f"Model artifact not found: {model_path}")
@@ -218,6 +220,8 @@ def evaluate_files(
     scored["predicted_label"] = binary_pred
     scored["predicted_label_fpr5_threshold"] = binary_pred_fpr5
     scored["predicted_attack_cat"] = np.asarray(classes, dtype=object)[category_pred]
+    scored["category_confidence"] = category_probs.max(axis=1)
+    model_version = str(artifact.get("model_version") or model_path.stem)
 
     result: dict[str, Any] = {
         "input_files": [str(path) for path in input_paths],
@@ -226,6 +230,7 @@ def evaluate_files(
         "input_rows": int(len(raw)),
         "invalid_timestamp_rows_dropped": invalid_timestamp_rows,
         "scored_rows": int(len(scored)),
+        "model_version": model_version,
         "sequence_length": sequence_length,
         "thresholds": {"validation_best_f1": threshold_f1, "validation_fpr5": threshold_fpr5},
     }
@@ -265,6 +270,15 @@ def evaluate_files(
                 ),
             }
 
+    if warehouse_dsn:
+        result["warehouse_rows_written"] = score_to_warehouse(
+            warehouse_dsn,
+            scored,
+            model_version=model_version,
+            sequence_length=sequence_length,
+            threshold=threshold_f1,
+        )
+
     if output_path is not None:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         scored.to_csv(output_path, index=False)
@@ -273,6 +287,67 @@ def evaluate_files(
         result["predictions_csv"] = str(output_path)
         result["metrics_json"] = str(metrics_path)
     return result
+
+
+def score_to_warehouse(
+    dsn: str,
+    scored: pd.DataFrame,
+    *,
+    model_version: str,
+    sequence_length: int,
+    threshold: float,
+) -> int:
+    import psycopg
+
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute("SELECT attack_key, attack_cat FROM dw.dim_attack_category")
+        category_keys = {name: key for key, name in cur.fetchall()}
+        cur.execute(
+            "CREATE TEMP TABLE temporal_tcn_score_stage "
+            "(LIKE dw.fact_temporal_detection INCLUDING DEFAULTS) ON COMMIT DROP"
+        )
+        with cur.copy(
+            "COPY temporal_tcn_score_stage "
+            "(flow_id, model_version, sequence_length, attack_probability, "
+            "decision_threshold, predicted_label, predicted_attack_key, category_confidence) "
+            "FROM STDIN"
+        ) as copy:
+            for row in scored.itertuples(index=False):
+                predicted_label = bool(row.predicted_label)
+                attack_cat = str(row.predicted_attack_cat)
+                attack_key = category_keys.get(attack_cat) if predicted_label else None
+                copy.write_row(
+                    (
+                        int(row.flow_id),
+                        model_version,
+                        sequence_length,
+                        float(row.attack_probability),
+                        threshold,
+                        predicted_label,
+                        attack_key,
+                        float(row.category_confidence),
+                    )
+                )
+        cur.execute(
+            """
+            INSERT INTO dw.fact_temporal_detection (
+              flow_id, model_version, sequence_length, attack_probability,
+              decision_threshold, predicted_label, predicted_attack_key, category_confidence
+            )
+            SELECT flow_id, model_version, sequence_length, attack_probability,
+                   decision_threshold, predicted_label, predicted_attack_key, category_confidence
+            FROM temporal_tcn_score_stage
+            ON CONFLICT (flow_id, model_version) DO UPDATE SET
+              scored_at = now(),
+              sequence_length = EXCLUDED.sequence_length,
+              attack_probability = EXCLUDED.attack_probability,
+              decision_threshold = EXCLUDED.decision_threshold,
+              predicted_label = EXCLUDED.predicted_label,
+              predicted_attack_key = EXCLUDED.predicted_attack_key,
+              category_confidence = EXCLUDED.category_confidence
+            """
+        )
+        return cur.rowcount
 
 
 def main() -> None:
@@ -284,13 +359,19 @@ def main() -> None:
     parser.add_argument("--metadata", type=Path, default=DEFAULT_METADATA)
     parser.add_argument("--output", type=Path, default=ROOT / "reports" / "unsw_nb15_raw_predictions.csv")
     parser.add_argument("--batch-size", type=int, default=256)
+    parser.add_argument("--score-to-warehouse", action="store_true")
+    parser.add_argument("--dsn", default=None, help="PostgreSQL DSN (defaults to DW_DSN)")
     args = parser.parse_args()
+    dsn = args.dsn or os.environ.get("DW_DSN")
+    if args.score_to_warehouse and not dsn:
+        parser.error("--score-to-warehouse requires --dsn or DW_DSN")
     result = evaluate_files(
         args.input_csv,
         model_path=args.model,
         metadata_path=args.metadata,
         output_path=args.output,
         batch_size=args.batch_size,
+        warehouse_dsn=dsn if args.score_to_warehouse else None,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

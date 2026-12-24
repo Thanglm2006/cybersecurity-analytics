@@ -38,7 +38,10 @@ SELECT 'fact_threat_context', count(*)
 FROM dw.fact_threat_context f LEFT JOIN dw.fact_connection c USING (flow_id) WHERE c.flow_id IS NULL
 UNION ALL
 SELECT 'fact_security_event', count(*)
-FROM dw.fact_security_event f LEFT JOIN dw.fact_connection c USING (flow_id) WHERE c.flow_id IS NULL;
+FROM dw.fact_security_event f LEFT JOIN dw.fact_connection c USING (flow_id) WHERE c.flow_id IS NULL
+UNION ALL
+SELECT 'fact_temporal_detection', count(*)
+FROM dw.fact_temporal_detection f LEFT JOIN dw.fact_connection c USING (flow_id) WHERE c.flow_id IS NULL;
 
 -- 5. Attack category distribution vs reference LIST_EVENTS (when loaded)
 SELECT a.attack_cat,

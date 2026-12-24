@@ -1,4 +1,6 @@
 DROP VIEW IF EXISTS
+  mart.v_temporal_tcn_evaluation,
+  mart.v_temporal_tcn_alert_queue,
   mart.v_model_evaluation,
   mart.v_worm_spread,
   mart.v_beaconing,
@@ -9,7 +11,6 @@ DROP VIEW IF EXISTS
   mart.v_flow_timeline,
   mart.v_flow_explorer,
   mart.v_alert_queue,
-  mart.v_flow_features,
   mart.v_target_risk,
   mart.v_port_scan
 CASCADE;
@@ -214,80 +215,15 @@ JOIN dw.fact_traffic_volume v USING (flow_id)
 LEFT JOIN dw.fact_security_event e USING (flow_id)
 LEFT JOIN dw.dim_attack_category ac ON ac.attack_key = e.attack_key;
 
--- 11. ML feature view (labels kept strictly for training split separation)
-CREATE OR REPLACE VIEW mart.v_flow_features AS
-SELECT c.flow_id,
-       c.start_ts,
-       d.capture_session,
-       c.is_duplicate,
-       p.proto,
-       sv.service,
-       st.state,
-       c.src_host_key,
-       c.dst_host_key,
-       c.src_port,
-       c.dst_port,
-       c.duration_s,
-       v.sbytes,
-       v.dbytes,
-       v.spkts,
-       v.dpkts,
-       v.sload,
-       v.dload,
-       v.sloss,
-       v.dloss,
-       v.smeansz,
-       v.dmeansz,
-       t.sttl,
-       t.dttl,
-       t.swin,
-       t.dwin,
-       t.tcprtt,
-       t.synack,
-       t.ackdat,
-       t.sjit,
-       t.djit,
-       t.sintpkt,
-       t.dintpkt,
-       coalesce(a.trans_depth, 0) AS trans_depth,
-       coalesce(a.res_bdy_len, 0) AS res_bdy_len,
-       coalesce(a.ct_flw_http_mthd, 0) AS ct_flw_http_mthd,
-       coalesce(a.is_ftp_login, 0) AS is_ftp_login,
-       coalesce(a.ct_ftp_cmd, 0) AS ct_ftp_cmd,
-       x.is_sm_ips_ports,
-       x.ct_state_ttl,
-       x.ct_srv_src,
-       x.ct_srv_dst,
-       x.ct_dst_ltm,
-       x.ct_src_ltm,
-       x.ct_src_dport_ltm,
-       x.ct_dst_sport_ltm,
-       x.ct_dst_src_ltm,
-       (e.flow_id IS NOT NULL)::int AS label,
-       e.attack_key
-FROM dw.fact_connection c
-JOIN dw.dim_date d USING (date_key)
-JOIN dw.dim_protocol p USING (protocol_key)
-JOIN dw.dim_service sv USING (service_key)
-JOIN dw.dim_state st USING (state_key)
-JOIN dw.fact_traffic_volume v USING (flow_id)
-JOIN dw.fact_transport_behavior t USING (flow_id)
-JOIN dw.fact_threat_context x USING (flow_id)
-LEFT JOIN dw.fact_app_activity a USING (flow_id)
-LEFT JOIN dw.fact_security_event e USING (flow_id);
-
--- 12. Prioritized alert queue enriched with capture session and model metadata
-CREATE OR REPLACE VIEW mart.v_alert_queue AS
+-- Temporal TCN score queue, one prediction per flow and model version
+CREATE OR REPLACE VIEW mart.v_temporal_tcn_alert_queue AS
 SELECT det.flow_id,
-       det.model_key,
-       m.name AS model_name,
-       m.version AS model_version,
-       m.task AS model_task,
+       det.model_version,
        det.scored_at,
-       det.attack_score,
-       det.anomaly_score,
-       det.is_alert,
-       det.priority,
+       det.sequence_length,
+       det.attack_probability,
+       det.decision_threshold AS threshold,
+       det.predicted_label AS is_alert,
        c.start_ts,
        dt.capture_session,
        host(hs.ip) AS src_ip,
@@ -298,8 +234,7 @@ SELECT det.flow_id,
        ac.severity,
        (e.flow_id IS NOT NULL)::int AS true_label,
        ta.attack_cat AS true_attack_cat
-FROM dw.fact_detection det
-JOIN dw.dim_model m ON m.model_key = det.model_key
+FROM dw.fact_temporal_detection det
 JOIN dw.fact_connection c USING (flow_id)
 JOIN dw.dim_date dt USING (date_key)
 JOIN dw.dim_host hs ON hs.host_key = c.src_host_key
@@ -308,27 +243,22 @@ LEFT JOIN dw.dim_attack_category ac ON ac.attack_key = det.predicted_attack_key
 LEFT JOIN dw.fact_security_event e USING (flow_id)
 LEFT JOIN dw.dim_attack_category ta ON ta.attack_key = e.attack_key;
 
--- 13. Live model evaluation view comparing dw.fact_detection against ground truth
-CREATE OR REPLACE VIEW mart.v_model_evaluation AS
+-- Live TCN evaluation against UNSW-NB15 ground truth
+CREATE OR REPLACE VIEW mart.v_temporal_tcn_evaluation AS
 WITH scored AS (
-  SELECT det.model_key,
-         m.name AS model_name,
-         m.version AS model_version,
-         m.task AS model_task,
-         m.threshold,
-         coalesce(det.is_alert, FALSE) AS is_alert,
+  SELECT det.model_version,
+         det.sequence_length,
+         det.decision_threshold AS threshold,
+         det.predicted_label AS is_alert,
          (e.flow_id IS NOT NULL) AS is_attack,
          c.start_ts
-  FROM dw.fact_detection det
-  JOIN dw.dim_model m ON m.model_key = det.model_key
+  FROM dw.fact_temporal_detection det
   JOIN dw.fact_connection c USING (flow_id)
   LEFT JOIN dw.fact_security_event e USING (flow_id)
 ),
 agg AS (
-  SELECT model_key,
-         model_name,
-         model_version,
-         model_task,
+  SELECT model_version,
+         sequence_length,
          threshold,
          count(*)::int AS scored_count,
          count(*) FILTER (WHERE is_alert)::int AS alert_count,
@@ -338,12 +268,12 @@ agg AS (
          count(*) FILTER (WHERE NOT is_alert AND is_attack)::int AS fn,
          greatest(extract(epoch FROM (max(start_ts) - min(start_ts))) / 3600.0, 1.0) AS span_hours
   FROM scored
-  GROUP BY model_key, model_name, model_version, model_task, threshold
+  GROUP BY model_version, sequence_length, threshold
 )
-SELECT model_key,
-       model_name,
-       model_version,
-       model_task,
+SELECT model_version,
+       'temporal_tcn'::text AS model_name,
+       'temporal_sequence'::text AS model_task,
+       sequence_length,
        threshold,
        scored_count,
        alert_count,

@@ -7,18 +7,16 @@ cd "$ROOT_DIR"
 DW_DSN="${DW_DSN:-postgresql://dw_user:dw_password@localhost:5432/unsw_nb15}"
 DW_API_DW_DSN="${DW_API_DW_DSN:-postgresql://soc_api_ro:soc_api_readonly_change_me@localhost:5432/unsw_nb15}"
 DW_API_CORS_ORIGINS="${DW_API_CORS_ORIGINS:-http://localhost:5200,http://localhost:5201,https://dw.caelestial.cv,https://dw-design.caelestial.cv}"
-ML_SAMPLE_LIMIT="${ML_SAMPLE_LIMIT:-100000}"
 PG_CONTAINER="${PG_CONTAINER:-unsw-nb15-postgres}"
 LOG_DIR="$ROOT_DIR/logs"
 FORCE_ETL=0
-FORCE_ML=0
+FORCE_TCN=0
 
 for arg in "$@"; do
   case "$arg" in
     --force-etl) FORCE_ETL=1 ;;
-    --force-ml) FORCE_ML=1 ;;
-    --full-ml) ML_SAMPLE_LIMIT="" ;;
-    *) echo "Unknown option: $arg (supported: --force-etl, --force-ml, --full-ml)"; exit 1 ;;
+    --force-tcn) FORCE_TCN=1 ;;
+    *) echo "Unknown option: $arg (supported: --force-etl, --force-tcn)"; exit 1 ;;
   esac
 done
 
@@ -50,21 +48,9 @@ docker exec "$PG_CONTAINER" pg_isready -U dw_user -d unsw_nb15 >/dev/null
 echo "    OK: PostgreSQL is ready."
 
 echo "==> [3/7] Checking Python dependencies..."
-if ! python3 -c "import pandas, numpy, fastapi, uvicorn, pydantic_settings, psycopg, psycopg_pool, sklearn, joblib" >/dev/null 2>&1; then
-  PY_MINOR=$(python3 -c 'import sys; print(sys.version_info.minor)')
-  if [[ "$PY_MINOR" -lt 11 ]]; then
-    echo "    Installing Python 3.10-compatible dependencies..."
-    python3 -m pip install --user \
-      "numpy>=1.26,<2.3" "pandas>=2.2,<3" \
-      "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" \
-      "pydantic>=2.7,<3" "pydantic-settings>=2.3,<3" \
-      "psycopg[binary]>=3.2,<4" "psycopg-pool>=3.2,<4" \
-      "httpx>=0.27,<1" "pytest>=8,<9" "pytest-asyncio>=0.24,<1" \
-      "scikit-learn>=1.5,<1.8" "joblib>=1.4,<2"
-  else
-    echo "    Installing dependencies from requirements.txt and ml/requirements.txt..."
-    python3 -m pip install --user -r requirements.txt -r ml/requirements.txt
-  fi
+if ! python3 -c "import pandas, numpy, fastapi, uvicorn, pydantic_settings, psycopg, psycopg_pool, sklearn, torch" >/dev/null 2>&1; then
+  echo "    Installing dependencies from requirements.txt and ml/requirements.txt..."
+  python3 -m pip install --user -r requirements.txt -r ml/requirements.txt
 else
   echo "    OK: Python dependencies already installed."
 fi
@@ -89,6 +75,8 @@ else
   echo "    OK: Warehouse already loaded (fc=$FC_ROWS, ftv=$FTV_ROWS, fse=$FSE_ROWS). Skipping ETL/DW load."
 fi
 
+FC_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_connection;" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
+
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/04_mart.sql >/dev/null
 echo "    Building deep security analytics materialized views..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/07_deep_security_mart.sql >/dev/null
@@ -103,17 +91,14 @@ DW_DSN="$DW_DSN" python3 -m etl.load_events
 echo "    Running reconciliation check..."
 docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U dw_user -d unsw_nb15 < sql/06_reconcile.sql
 
-echo "==> [5/7] Training 3-layer ML pipeline & scoring back into dw.fact_detection..."
-if [[ "$FORCE_ML" -eq 1 || ! -f "reports/ml_evaluation.json" || ! -f "models/binary_full.joblib" ]]; then
-  if [[ -n "$ML_SAMPLE_LIMIT" ]]; then
-    echo "    Training on sample limit: $ML_SAMPLE_LIMIT rows (pass --full-ml for all rows)..."
-    DW_DSN="$DW_DSN" ML_SAMPLE_LIMIT="$ML_SAMPLE_LIMIT" python3 -m ml.run_pipeline --variant both --score
-  else
-    echo "    Training on FULL dataset..."
-    DW_DSN="$DW_DSN" python3 -m ml.run_pipeline --variant both --score
-  fi
+echo "==> [5/7] Scoring Temporal TCN into dw.fact_temporal_detection..."
+TCN_ROWS=$(docker exec "$PG_CONTAINER" psql -tAc "SELECT count(*) FROM dw.fact_temporal_detection WHERE model_version = 'unsw_nb15_temporal_tcn';" -U dw_user -d unsw_nb15 2>/dev/null | tr -d '[:space:]' || echo "0")
+if [[ "$FORCE_TCN" -eq 1 || "${TCN_ROWS:-0}" -lt "${FC_ROWS:-0}" ]]; then
+  DW_DSN="$DW_DSN" python3 -m ml.evaluate_raw_capture \
+    data/raw/UNSW-NB15_1.csv data/raw/UNSW-NB15_2.csv \
+    data/raw/UNSW-NB15_3.csv data/raw/UNSW-NB15_4.csv --score-to-warehouse
 else
-  echo "    OK: ML artifacts & report already exist. Skipping training (use --force-ml to retrain)."
+  echo "    OK: TCN predictions already cover the loaded flows (use --force-tcn to rescore)."
 fi
 
 echo "==> [6/7] Building frontend apps (hashed bundles, immune to Cloudflare cache)..."

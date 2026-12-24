@@ -39,7 +39,7 @@ const EXTRA_NAV = [
   { to: "/incident-response", label: "Xử lý tấn công", icon: Siren },
   { to: "/investigation", label: "Điều tra IP", icon: Search },
   { to: "/sources-targets", label: "Ma trận nguồn × đích", icon: Crosshair },
-  { to: "/detection-performance", label: "Hiệu quả mô hình ML", icon: Activity },
+  { to: "/detection-performance", label: "Hiệu quả Temporal TCN", icon: Activity },
 ];
 
 export function useDashboardFilters() {
@@ -87,7 +87,7 @@ export function DashboardShell({ filters, searchString, setFilter, resetFilters,
           <div className="brand-mark"><ShieldCheck size={18} /></div>
           <div>
             <div className="brand-title">UNSW-NB15 SOC</div>
-            <div className="brand-sub">Dashboard phân tích</div>
+            <div className="brand-sub">Galaxy Schema · Dashboard phân tích</div>
           </div>
         </div>
 

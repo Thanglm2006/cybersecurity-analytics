@@ -88,13 +88,12 @@ class SourcesTargetsSummary(BaseModel):
 
 class AlertItem(BaseModel):
     flow_id: int
-    model_key: int | None = None
-    model_name: str | None = None
+    model_version: str | None = None
+    sequence_length: int | None = None
     scored_at: datetime
-    attack_score: float | None = None
-    anomaly_score: float | None = None
+    attack_probability: float | None = None
+    threshold: float | None = None
     is_alert: bool | None = None
-    priority: int | None = None
     start_ts: datetime
     capture_session: int | None = None
     source_ip: str
@@ -152,10 +151,10 @@ class SocRuleSummary(BaseModel):
 
 
 class ModelMetric(BaseModel):
-    model_key: int
     model_name: str | None = None
     model_version: str | None = None
     model_task: str | None = None
+    sequence_length: int | None = None
     threshold: float | None = None
     scored_count: int
     alert_count: int
@@ -171,7 +170,6 @@ class ModelMetric(BaseModel):
 
 class ModelPerformanceResponse(BaseModel):
     metrics: list[ModelMetric]
-    offline_evaluation: dict | None = None
 
 
 class MitreTacticItem(BaseModel):

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 from backend.app.core.config import Settings, get_settings
@@ -9,8 +7,6 @@ from backend.app.repositories.mart_queries import where_clause
 from backend.app.schemas.common import FilterParams
 
 SEVERITY_LABELS = {1: "Low", 2: "Medium", 3: "High", 4: "Critical"}
-REPO_ROOT = Path(__file__).resolve().parents[3]
-ML_EVAL_PATH = REPO_ROOT / "reports" / "ml_evaluation.json"
 
 SOC_RULE_META = [
     ("port_scan", "Port Scan", "1 source touching > 20 distinct destination ports in 1 minute"),
@@ -29,15 +25,6 @@ SOC_RULE_VIEWS = {
     "beaconing": ("mart.v_beaconing", "flows DESC", "src_ip, dst_ip, dst_port, capture_session, hour_bucket, flows, avg_sintpkt, std_sintpkt"),
     "worm_spread": ("mart.v_worm_spread", "target_hosts DESC", "src_ip, dst_port, capture_session, window_5m, target_hosts, flows"),
 }
-
-
-def _load_offline_eval() -> dict | None:
-    if not ML_EVAL_PATH.exists():
-        return None
-    try:
-        return json.loads(ML_EVAL_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
 
 
 class PostgresRepository:
@@ -338,7 +325,7 @@ class PostgresRepository:
         count_rows = await self._fetch(
             f"""
             SELECT count(*)::int AS total
-            FROM mart.v_alert_queue a
+            FROM mart.v_temporal_tcn_alert_queue a
             WHERE a.is_alert = TRUE AND {where}
             """,
             params,
@@ -346,13 +333,12 @@ class PostgresRepository:
         rows = await self._fetch(
             f"""
             SELECT a.flow_id,
-                   a.model_key,
-                   a.model_name,
+                   a.model_version,
+                   a.sequence_length,
                    a.scored_at,
-                   a.attack_score,
-                   a.anomaly_score,
+                   a.attack_probability,
                    a.is_alert,
-                   a.priority,
+                   a.threshold,
                    a.start_ts,
                    a.capture_session,
                    a.src_ip AS source_ip,
@@ -361,9 +347,9 @@ class PostgresRepository:
                    a.severity,
                    a.true_label,
                    a.true_attack_cat
-            FROM mart.v_alert_queue a
+            FROM mart.v_temporal_tcn_alert_queue a
             WHERE a.is_alert = TRUE AND {where}
-            ORDER BY a.priority DESC NULLS LAST, a.attack_score DESC NULLS LAST, a.scored_at DESC
+            ORDER BY a.attack_probability DESC NULLS LAST, a.scored_at DESC
             LIMIT %s OFFSET %s
             """,
             params + [filters.limit, filters.offset],
@@ -400,10 +386,10 @@ class PostgresRepository:
     async def model_performance(self, filters: FilterParams):
         metrics = await self._fetch(
             """
-            SELECT model_key,
-                   model_name,
+            SELECT model_name,
                    model_version,
                    model_task,
+                   sequence_length,
                    threshold,
                    scored_count,
                    alert_count,
@@ -412,13 +398,12 @@ class PostgresRepository:
                    recall,
                    fpr,
                    false_alerts_per_hour
-            FROM mart.v_model_evaluation
-            ORDER BY model_key
+            FROM mart.v_temporal_tcn_evaluation
+            ORDER BY model_version
             """
         )
         return {
             "metrics": metrics,
-            "offline_evaluation": _load_offline_eval(),
         }
 
     async def mitre_tactics(self, filters: FilterParams):

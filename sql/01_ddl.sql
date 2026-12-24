@@ -2,6 +2,9 @@ CREATE SCHEMA IF NOT EXISTS stg;
 CREATE SCHEMA IF NOT EXISTS dw;
 CREATE SCHEMA IF NOT EXISTS mart;
 
+DROP TABLE IF EXISTS dw.fact_detection CASCADE;
+DROP TABLE IF EXISTS dw.dim_model CASCADE;
+
 CREATE TABLE IF NOT EXISTS stg.flow_clean (
   flow_id bigint PRIMARY KEY,
   srcip text NOT NULL,
@@ -99,16 +102,6 @@ CREATE TABLE IF NOT EXISTS dw.dim_attack_category (
   severity smallint NOT NULL CHECK (severity BETWEEN 1 AND 4)
 );
 
-CREATE TABLE IF NOT EXISTS dw.dim_model (
-  model_key serial PRIMARY KEY,
-  name text NOT NULL,
-  version text NOT NULL,
-  task text NOT NULL CHECK (task IN ('binary', 'multiclass', 'anomaly')),
-  trained_at timestamptz,
-  threshold double precision,
-  UNIQUE (name, version)
-);
-
 CREATE TABLE IF NOT EXISTS dw.ref_attack_event (
   attack_cat text NOT NULL,
   subcategory text,
@@ -182,20 +175,21 @@ CREATE TABLE IF NOT EXISTS dw.fact_security_event (
   attack_key smallint NOT NULL REFERENCES dw.dim_attack_category(attack_key)
 );
 
-CREATE TABLE IF NOT EXISTS dw.fact_detection (
+CREATE TABLE IF NOT EXISTS dw.fact_temporal_detection (
   flow_id bigint NOT NULL REFERENCES dw.fact_connection(flow_id),
-  model_key int NOT NULL REFERENCES dw.dim_model(model_key),
+  model_version text NOT NULL,
   scored_at timestamptz NOT NULL DEFAULT now(),
-  attack_score double precision,
-  anomaly_score double precision,
+  sequence_length int NOT NULL CHECK (sequence_length > 0),
+  attack_probability double precision NOT NULL CHECK (attack_probability BETWEEN 0 AND 1),
+  decision_threshold double precision NOT NULL CHECK (decision_threshold BETWEEN 0 AND 1),
+  predicted_label boolean NOT NULL,
   predicted_attack_key smallint REFERENCES dw.dim_attack_category(attack_key),
-  is_alert boolean,
-  priority smallint,
-  PRIMARY KEY (flow_id, model_key)
+  category_confidence double precision CHECK (category_confidence BETWEEN 0 AND 1),
+  PRIMARY KEY (flow_id, model_version)
 );
 
 CREATE INDEX IF NOT EXISTS ix_fact_connection_start_ts ON dw.fact_connection (start_ts);
 CREATE INDEX IF NOT EXISTS ix_fact_connection_src_ts ON dw.fact_connection (src_host_key, start_ts);
 CREATE INDEX IF NOT EXISTS ix_fact_connection_dst_ts ON dw.fact_connection (dst_host_key, start_ts);
 CREATE INDEX IF NOT EXISTS ix_fact_security_event_category ON dw.fact_security_event (attack_key, date_key);
-CREATE INDEX IF NOT EXISTS ix_fact_detection_alert ON dw.fact_detection (model_key, is_alert);
+CREATE INDEX IF NOT EXISTS ix_fact_temporal_detection_alert ON dw.fact_temporal_detection (model_version, predicted_label);
