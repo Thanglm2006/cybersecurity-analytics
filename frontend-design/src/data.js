@@ -176,6 +176,79 @@ export const ETL_STEPS = [
   },
 ];
 
+export const MART_OBJECTS = [
+  {
+    object: "mart.v_flow",
+    kind: "VIEW · 1 dòng / flow",
+    source: "fact_connection + traffic_volume + security_event + dimensions",
+    use: "Chuẩn hóa một hàng flow có IP, protocol, bytes và nhãn Normal/Attack; dùng cho lọc chi tiết và drill-through.",
+  },
+  {
+    object: "mart.mv_flow_hourly",
+    kind: "MATERIALIZED VIEW · session × ngày × giờ × protocol × service × category",
+    source: "fact_connection + fact_traffic_volume + fact_security_event",
+    use: "Đã cộng flows, attacks và bytes theo giờ; dùng cho KPI, xu hướng thời gian và biểu đồ protocol.",
+  },
+  {
+    object: "mart.mv_flow_minute",
+    kind: "MATERIALIZED VIEW · session × phút",
+    source: "fact_connection + fact_traffic_volume + fact_security_event",
+    use: "Lưu flows, bytes, attacks và z-score theo phút để xem các đỉnh traffic bất thường.",
+  },
+  {
+    object: "mart.mv_behavior_profile",
+    kind: "MATERIALIZED VIEW · attack category",
+    source: "fact_connection + fact_traffic_volume + dimensions",
+    use: "Tính median/P95 và protocol/service phổ biến trước; dashboard không phải quét lại toàn bộ flow cho mỗi lần mở.",
+  },
+  {
+    object: "mart.mv_olap_cube",
+    kind: "MATERIALIZED VIEW · session × ngày × giờ × protocol × service × category × severity",
+    source: "connection + traffic_volume + security_event + dimensions",
+    use: "Cung cấp measures ở grain đa chiều cho roll-up, drill-down, slice, dice và pivot.",
+  },
+  {
+    object: "mart.mv_attack_peak_hours",
+    kind: "MATERIALIZED VIEW · session × giờ × attack category",
+    source: "fact_security_event + fact_connection + fact_traffic_volume",
+    use: "Tổng hợp giờ cao điểm, số attacker/victim và bytes cho phân tích thời điểm tấn công.",
+  },
+  {
+    object: "mart.mv_incidents",
+    kind: "MATERIALIZED VIEW · session × cửa sổ 5 phút × source × destination × category",
+    source: "fact_security_event + fact_connection + fact_traffic_volume + dimensions",
+    use: "Gom nhiều flow tấn công thành incident có first/last seen, số cổng và khuyến nghị xử lý.",
+  },
+  {
+    object: "mart.mv_system_attack_profile",
+    kind: "MATERIALIZED VIEW · destination host",
+    source: "fact_security_event + fact_connection + fact_traffic_volume + host/service/category",
+    use: "Tạo hồ sơ host bị nhắm: tổng attack flows, attacker, loại tấn công chính và giờ cao điểm.",
+  },
+  {
+    object: "mart.v_temporal_tcn_alert_queue",
+    kind: "VIEW · flow × model version",
+    source: "fact_temporal_detection + fact_connection + fact_security_event",
+    use: "Ghép score TCN với thời gian, IP và nhãn thật để hiển thị alert và đối chiếu kết quả.",
+  },
+  {
+    object: "mart.v_temporal_tcn_evaluation",
+    kind: "VIEW · model version × sequence length × threshold",
+    source: "fact_temporal_detection + fact_connection + fact_security_event",
+    use: "Tính scored/alerts, TP/FP/TN/FN, precision, recall và FPR từ score đã lưu trong DW.",
+  },
+];
+
+export const MART_ROLLUP_SQL = `SELECT capture_session,
+       full_date,
+       hour,
+       sum(flows) AS flows,
+       sum(flows) FILTER (WHERE is_attack) AS attacks,
+       sum(bytes) AS bytes
+FROM mart.mv_flow_hourly
+GROUP BY capture_session, full_date, hour
+ORDER BY capture_session, full_date, hour;`;
+
 export const CLEANING_ROWS = [
   ["Không có header", "Có 49 tên cột chuẩn (ct_src_ltm)"],
   ["0x000b ở cột cổng", "11 (số nguyên thập phân)"],

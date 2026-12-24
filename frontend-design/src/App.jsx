@@ -13,7 +13,7 @@ import {
   Layers,
   ShieldCheck,
 } from "lucide-react";
-import { ANALYSIS_DOMAINS, CLEANING_ROWS, DASHBOARD_URL, ETL_STEPS, SQL_EXPLANATIONS, TABLES } from "./data.js";
+import { ANALYSIS_DOMAINS, CLEANING_ROWS, DASHBOARD_URL, ETL_STEPS, MART_OBJECTS, MART_ROLLUP_SQL, SQL_EXPLANATIONS, TABLES } from "./data.js";
 
 const GROUP_STYLE = {
   dim: { fill: "#13294b", stroke: "#3b82f6", text: "#bfdbfe" },
@@ -65,8 +65,9 @@ function nodeCenter(id) {
 const PAGES = [
   { id: "overview", label: "Tổng quan thiết kế", icon: Home },
   { id: "schema", label: "1. Galaxy Schema", icon: Database },
-  { id: "etl", label: "2. Pipeline ETL", icon: GitBranch },
-  { id: "domains", label: "3. Miền phân tích", icon: Compass },
+  { id: "mart", label: "2. Mart & truy vấn", icon: Layers },
+  { id: "etl", label: "3. Pipeline ETL", icon: GitBranch },
+  { id: "domains", label: "4. Miền phân tích", icon: Compass },
 ];
 
 export default function App() {
@@ -174,8 +175,18 @@ export default function App() {
                 </button>
               </div>
               <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <Layers size={20} color="#38bdf8" />
+                <h3 style={{ margin: 0 }}>2. Mart & truy vấn</h3>
+                <p style={{ margin: 0, color: "var(--text-sec)", fontSize: 13, flex: 1 }}>
+                  View thống nhất flow và materialized view tổng hợp để dashboard truy vấn đúng grain, giảm join và scan lặp.
+                </p>
+                <button type="button" className="btn btn-primary" onClick={() => setPage("mart")}>
+                  Xem Mart <ArrowRight size={14} />
+                </button>
+              </div>
+              <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <GitBranch size={20} color="#22c55e" />
-                <h3 style={{ margin: 0 }}>2. Pipeline ETL</h3>
+                <h3 style={{ margin: 0 }}>3. Pipeline ETL</h3>
                 <p style={{ margin: 0, color: "var(--text-sec)", fontSize: 13, flex: 1 }}>
                   5 bước từ CSV thô → pandas → COPY staging → SQL load → đối soát. Kèm bảng so sánh trước & sau làm sạch.
                 </p>
@@ -185,7 +196,7 @@ export default function App() {
               </div>
               <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <Compass size={20} color="#f97316" />
-                <h3 style={{ margin: 0 }}>3. Năm miền phân tích</h3>
+                <h3 style={{ margin: 0 }}>4. Năm miền phân tích</h3>
                 <p style={{ margin: 0, color: "var(--text-sec)", fontSize: 13, flex: 1 }}>
                   5 thẻ Attack, Temporal, Network Traffic, Source & Destination, Behavior nối thẳng sang từng trang Dashboard.
                 </p>
@@ -297,10 +308,68 @@ export default function App() {
           </>
         )}
 
+        {page === "mart" && (
+          <>
+            <div className="page-header">
+              <h1>2. Mart — Từ fact đến câu hỏi phân tích</h1>
+              <p>Mart đóng gói join và phép tổng hợp phổ biến thành giao diện truy vấn ổn định cho API và dashboard.</p>
+            </div>
+
+            <div className="pipeline-strip">
+              <span className="pipe-node">dw.fact_* + dw.dim_*</span>
+              <ArrowRight size={16} color="#38bdf8" />
+              <span className="pipe-node">mart view / materialized view</span>
+              <ArrowRight size={16} color="#38bdf8" />
+              <span className="pipe-node">API query theo bộ lọc</span>
+              <ArrowRight size={16} color="#38bdf8" />
+              <span className="pipe-node">KPI · biểu đồ · drill-through</span>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h2 className="card-title">Grain và vai trò của các Mart chính</h2>
+                <span className="card-sub">Chọn đúng grain trước khi cộng hoặc so sánh measures</span>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Object</th><th>Kiểu & grain</th><th>Nguồn DW</th><th>Đóng góp cho truy vấn</th></tr>
+                  </thead>
+                  <tbody>
+                    {MART_OBJECTS.map((item) => (
+                      <tr key={item.object}>
+                        <td className="mono" style={{ color: "#7dd3fc", minWidth: 210 }}>{item.object}</td>
+                        <td style={{ minWidth: 240 }}>{item.kind}</td>
+                        <td className="mono" style={{ minWidth: 230 }}>{item.source}</td>
+                        <td>{item.use}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h2 className="card-title">Ví dụ roll-up theo thời gian</h2>
+                <span className="card-sub">Đọc bảng đã tổng hợp thay vì join và group toàn bộ fact mỗi lần</span>
+              </div>
+              <pre className="mono" style={{ margin: 0, padding: "12px 14px", borderRadius: 8, background: "var(--bg)", border: "1px solid var(--border)", color: "#7dd3fc", fontSize: 12, overflowX: "auto", lineHeight: 1.6 }}>{MART_ROLLUP_SQL}</pre>
+              <p style={{ margin: "10px 0 0", color: "var(--text-sec)", fontSize: 12.5 }}>
+                `sum(flows)` và `sum(bytes)` là measures cộng được. Tỷ lệ tấn công cần tính lại từ tổng attacks chia tổng flows, không cộng các tỷ lệ phần trăm theo giờ.
+              </p>
+            </div>
+
+            <div className="note-box">
+              <strong>Logical view</strong> như <code className="mono">mart.v_flow</code> tính kết quả khi query và giữ chi tiết để lọc/drill-through. <strong>Materialized view</strong> lưu kết quả tổng hợp để truy vấn lặp nhanh hơn; sau khi nạp lại fact, các script mart phải được chạy lại để dựng dữ liệu tổng hợp mới.
+            </div>
+          </>
+        )}
+
         {page === "etl" && (
           <>
             <div className="page-header">
-              <h1>2. Từ CSV thô đến kho dữ liệu</h1>
+              <h1>3. Từ CSV thô đến kho dữ liệu</h1>
               <p>5 bước ETL theo lô. Bấm vào từng bước để xem chi tiết kỹ thuật và bảng đối chiếu trước/sau làm sạch.</p>
             </div>
 
@@ -358,7 +427,7 @@ export default function App() {
         {page === "domains" && (
           <>
             <div className="page-header">
-              <h1>3. Hệ thống trả lời những câu hỏi nào?</h1>
+              <h1>4. Hệ thống trả lời những câu hỏi nào?</h1>
               <p>
                 5 miền phân tích cốt lõi — mỗi miền kèm sẵn <strong>lệnh SQL thực thi</strong>, <strong>giải thích kỹ thuật</strong> và nút mở trực tiếp trên Dashboard chính.
               </p>
